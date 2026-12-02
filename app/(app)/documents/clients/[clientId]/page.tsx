@@ -17,7 +17,7 @@ import { cn, isUuid } from "@/lib/utils";
 import { Pagination } from "@/components/ui/pagination";
 import { formatBytes } from "@/lib/format";
 import { documentStatsByProject } from "@/lib/documents/counts";
-import { env } from "@/lib/env";
+import { requestOrigin } from "@/lib/site-url";
 import { DocumentSearch } from "../../document-search";
 import { DocumentTable, type DocumentTableRow } from "../../document-table";
 import {
@@ -184,9 +184,10 @@ export default async function ClientWorkspacePage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // ---- Share links (share tab) -----------------------------------------
+  const origin = await requestOrigin();
   const shareLinks: FolderShareLinkView[] = (shareData ?? []).map((l) => ({
     id: l.id,
-    url: `${env.siteUrl()}/share/folder/${l.token}`,
+    url: `${origin}/share/folder/${l.token}`,
     expires_at: l.expires_at,
     revoked_at: l.revoked_at,
     created_at: l.created_at,

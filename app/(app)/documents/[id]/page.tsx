@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { PdfFrame } from "@/components/ui/pdf-frame";
 import { formatBytes, formatDateTime } from "@/lib/format";
-import { env } from "@/lib/env";
+import { requestOrigin } from "@/lib/site-url";
 import { labelForAction } from "@/lib/activity-labels";
 import { ShareManager, type ShareLinkView } from "./share-manager";
 import type { DocType } from "@/lib/db/types";
@@ -76,9 +76,10 @@ export default async function DocumentDetailPage({
 
   const activity = (activityData ?? []) as unknown as ActivityRow[];
 
+  const origin = await requestOrigin();
   const shareLinks: ShareLinkView[] = (shareData ?? []).map((l) => ({
     id: l.id,
-    url: `${env.siteUrl()}/share/${l.token}`,
+    url: `${origin}/share/${l.token}`,
     expires_at: l.expires_at,
     revoked_at: l.revoked_at,
     created_at: l.created_at,
