@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parseMisaLedger } from "./misa-parser";
-import { mergeLedgers } from "./merge-ledgers";
+import { MAX_OPENING_WARNINGS_PER_KHO, mergeLedgers } from "./merge-ledgers";
+import { warningsForWarehouse } from "./ledger-checks";
 import { computeRentFromLedger } from "./engine";
 import { vietpanelSenci } from "./contracts/vietpanel-senci";
 import type { Ledger } from "./types";
@@ -43,5 +44,34 @@ describe("Ghép nhiều file MISA", () => {
     expect(() => mergeLedgers([a, { ...b, from: "2026-09-17" }])).toThrow(/không nối tiếp/);
     const lech = { ...b, openings: b.openings.map((o, i) => (i === 0 ? { ...o, qty: o.qty + 1 } : o)) };
     expect(mergeLedgers([a, lech]).warnings.length).toBe(1);
+  });
+
+  // 10/2026: the September file was exported before MISA was corrected; 191 openings in
+  // 34 warehouses no longer matched, and VIETPANEL-01 came 174th. With one cap for the
+  // whole file its warning was dropped and the T10 calculation showed none.
+  it("giới hạn cảnh báo tồn đầu theo từng kho, không để kho khác chiếm hết", () => {
+    const opening = (kho: string, maHang: string, qty: number) => ({ kho, khoName: kho, maHang, tenHang: maHang, dvt: "cái", qty });
+    const base = { layout: "13-cot" as const, movements: [], warehouses: {}, warnings: [] };
+    const others = Array.from({ length: 30 }, (_, k) => Array.from({ length: 10 }, (_, m) => [`KHO-${k}`, `VT${m}`] as const)).flat();
+    const sep: Ledger = {
+      ...base,
+      from: "2026-09-01",
+      to: "2026-09-30",
+      openings: [...others.map(([k, m]) => opening(k, m, 0)), opening("VIETPANEL-01", "VT0008", 14710)],
+    };
+    const oct: Ledger = {
+      ...base,
+      from: "2026-10-01",
+      to: "2026-10-31",
+      openings: [...others.map(([k, m]) => opening(k, m, 5)), opening("VIETPANEL-01", "VT0008", 13660)],
+    };
+    const merged = mergeLedgers([sep, oct]);
+    expect(warningsForWarehouse(merged.warnings, "VIETPANEL-01")).toEqual([
+      "Tồn đầu 01/10/2026 của VIETPANEL-01/VT0008 trong file sau là 13660, nhưng cộng từ file trước ra 14710.",
+    ]);
+    expect(warningsForWarehouse(merged.warnings, "KHO-0")).toHaveLength(10);
+
+    const many: Ledger = { ...oct, openings: Array.from({ length: 25 }, (_, m) => opening("KHO-X", `VT${m}`, 1)) };
+    expect(mergeLedgers([{ ...sep, openings: [] }, many]).warnings).toHaveLength(MAX_OPENING_WARNINGS_PER_KHO);
   });
 });
