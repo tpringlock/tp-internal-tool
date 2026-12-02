@@ -200,7 +200,8 @@ describe("buildHstt – golden T08/2026 Việt Panel", () => {
   let result: Awaited<ReturnType<typeof buildHstt>>;
 
   beforeAll(async () => {
-    result = await buildHstt(t08Input, template);
+    // The hand-made T08 used the ĐCCN.
+    result = await buildHstt(t08Input, template, { debtForm: "dccn" });
     out = new ExcelJS.Workbook();
     await out.xlsx.load(result.buffer as unknown as ArrayBuffer);
     golden = new ExcelJS.Workbook();

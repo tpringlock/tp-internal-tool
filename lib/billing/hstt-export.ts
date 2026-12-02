@@ -1,7 +1,8 @@
 /**
  * HSTT export: fill an HSTT template (the standard one is
- * docs/hstt/hstt-template.xlsx: ĐNTT, ĐCCN, Giá trị, Khối lượng) with one
- * period of one contract.
+ * docs/hstt/hstt-template.xlsx: ĐNTT, ĐCCN, XNCN, Giá trị, Khối lượng) with
+ * one period of one contract. ĐCCN and XNCN are the two debt statements: the
+ * one not chosen (options.debtForm) is dropped from the file.
  * Plan: docs/hstt/hstt-export-plan.md, sections 3–4. Template convention:
  * hstt-placeholders.ts (cell Z1 = sheet role; a template may hold only some
  * of the 4 sheets, sheets without a role are copied untouched).
@@ -25,7 +26,15 @@ import {
   type HsttTransport,
 } from "./hstt-totals";
 import { amountInWords } from "./number-to-words";
-import { MARKER_COLUMN, PLACEHOLDER_RE, type SheetRole } from "./hstt-placeholders";
+import { MARKER_COLUMN, PLACEHOLDER_RE, type DebtForm, type SheetRole } from "./hstt-placeholders";
+import {
+  ledgerTotal,
+  xncnLedger,
+  type DebtHistory,
+  type LedgerLine,
+  type LedgerPayment,
+  type XncnLedger,
+} from "./hstt-ledger";
 import { HsttTemplateError, cellText, eachMasterCell, inspectWorkbook, quoteSheet, readMarkers } from "./hstt-template";
 import { canCuText, dmy, hsttFileName, monthLabel } from "./hstt-text";
 import type { IsoDate, RentItemResult, RentLine } from "./types";
@@ -87,12 +96,36 @@ export interface HsttInput {
   debt: {
     /** Advances (ĐCCN line 1), written as =a+b+... */
     advances: number[];
+    /** Payment date of each advance (XNCN section 1), same order as `advances`. */
+    advanceDates?: (IsoDate | null)[];
     advancesNote: string;
     /** ĐCCN line 2. */
     opening: number;
     /** ĐCCN line 4. */
     paid: number;
+    /**
+     * XNCN: confirmed periods before this one and where the chain starts.
+     * Missing: the XNCN starts from this period's opening debt.
+     */
+    history?: DebtHistory;
+    /** XNCN: this period's invoice and payment rows (Σ payments = paid). */
+    invoiceNo?: string;
+    invoiceDate?: IsoDate | null;
+    payments?: LedgerPayment[];
   };
+}
+
+export interface HsttOptions {
+  /** Debt statement to keep; undefined keeps every sheet of the template (template preview). */
+  debtForm?: DebtForm;
+}
+
+/** The chosen debt statement is not in the template (the other one is). */
+export class HsttDebtFormMissingError extends Error {
+  constructor(readonly debtForm: DebtForm) {
+    super(`File mẫu HSTT không có biểu ${debtForm}.`);
+    this.name = "HsttDebtFormMissingError";
+  }
 }
 
 export interface HsttResult {
@@ -365,6 +398,50 @@ function fillKhoiLuong(ws: ExcelJS.Worksheet, input: HsttInput) {
   itemMerges(ws, rows);
 }
 
+// ───────────── Xác nhận công nợ (XNCN) ─────────────
+
+/**
+ * XNCN: sections 1–3 get one row per ledger line (B date, C text, D amount),
+ * cloned from the template's line rows; each section row sums its lines in D
+ * and section 4 is D(2) - D(3).
+ */
+function fillXncn(ws: ExcelJS.Worksheet, ledger: XncnLedger, currentRef: ExcelJS.CellValue) {
+  const m = markers(ws);
+  const start = marker(m, "xn:dat-coc", ws.name);
+  const sections: [string, string, LedgerLine[]][] = [
+    ["xn:dat-coc", "xn:dong-dat-coc", ledger.advances],
+    ["xn:tang", "xn:dong-tang", ledger.increases],
+    ["xn:giam", "xn:dong-giam", ledger.decreases],
+  ];
+  const plan: OutRow[] = [];
+  const totalRows: number[] = [];
+  let r = start;
+  for (const [head, line, lines] of sections) {
+    const headRow = r++;
+    totalRows.push(headRow);
+    const total = ledgerTotal(lines);
+    plan.push({
+      tpl: marker(m, head, ws.name),
+      values: { D: lines.length ? { formula: `SUM(D${headRow + 1}:D${headRow + lines.length})`, result: total } : 0 },
+    });
+    for (const l of lines) {
+      plan.push({
+        tpl: marker(m, line, ws.name),
+        values: { B: l.date ? excelDate(l.date) : null, C: l.text, D: l.current ? currentRef : l.amount },
+      });
+      r++;
+    }
+  }
+  plan.push({
+    tpl: marker(m, "xn:con-lai", ws.name),
+    values: { D: { formula: `D${totalRows[1]}-D${totalRows[2]}`, result: ledger.closing } },
+  });
+  rebuildRegion(ws, start, marker(m, "xn:con-lai", ws.name), plan);
+}
+
+/** 1679373734 -> "1.679.373.734". */
+const groupDigits = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
 // ───────────── Placeholders ─────────────
 
 /** Address of the first cell holding exactly {{key}}, if any. */
@@ -501,7 +578,11 @@ function sumFormula(values: number[]): ExcelJS.CellValue {
 
 // ───────────── Entry point ─────────────
 
-export async function buildHstt(input: HsttInput, template: Buffer | ArrayBuffer | Uint8Array): Promise<HsttResult> {
+export async function buildHstt(
+  input: HsttInput,
+  template: Buffer | ArrayBuffer | Uint8Array,
+  options: HsttOptions = {},
+): Promise<HsttResult> {
   const equipment = input.items.reduce((s, i) => s + i.amount, 0);
   const totals = computeHsttTotals({
     equipment,
@@ -518,8 +599,18 @@ export async function buildHstt(input: HsttInput, template: Buffer | ArrayBuffer
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
   for (const ws of guides) wb.removeWorksheet(ws.id);
+  if (options.debtForm) {
+    const other: DebtForm = options.debtForm === "xncn" ? "dccn" : "xncn";
+    const dropped = roles.get(other);
+    if (!roles.has(options.debtForm) && dropped) throw new HsttDebtFormMissingError(options.debtForm);
+    if (dropped) {
+      wb.removeWorksheet(dropped.id);
+      roles.delete(other);
+    }
+  }
   const sheet = (role: SheetRole) => roles.get(role);
   const dccn = sheet("dccn");
+  const xncn = sheet("xncn");
   const giaTri = sheet("gia-tri");
   const khoiLuong = sheet("khoi-luong");
 
@@ -558,6 +649,7 @@ export async function buildHstt(input: HsttInput, template: Buffer | ArrayBuffer
     "b.dai_dien": b.dai_dien,
     "b.chuc_vu": b.chuc_vu,
     "b.noi_lap": b.noi_lap,
+    "cn.tam_ung_so": groupDigits(input.debt.advances.reduce((s, v) => s + v, 0)),
     "cn.bang_chu": amountInWords(closing),
     "dntt.bang_chu": amountInWords(totals.afterTax),
   };
@@ -582,6 +674,29 @@ export async function buildHstt(input: HsttInput, template: Buffer | ArrayBuffer
     noDau && phatSinh && thanhToan
       ? { ...cells, "cn.no_cuoi_ky": { formula: `${noDau}+${phatSinh}-${thanhToan}`, result: closing } }
       : cells;
+
+  if (xncn) {
+    const ledger = xncnLedger({
+      month: input.month,
+      advances: input.debt.advances.map((amount, i) => ({ date: input.debt.advanceDates?.[i] ?? null, amount })),
+      history: input.debt.history ?? {
+        base: { kind: "override", month: input.month, amount: input.debt.opening },
+        periods: [],
+      },
+      current: {
+        afterTax: totals.afterTax,
+        paid: input.debt.paid,
+        invoiceNo: input.debt.invoiceNo,
+        invoiceDate: input.debt.invoiceDate,
+        payments: input.debt.payments,
+      },
+    });
+    // Never print a statement that disagrees with the ĐCCN.
+    if (ledger.closing !== closing) {
+      throw new Error(`Sổ công nợ XNCN (${ledger.closing}) không khớp nợ cuối kỳ (${closing}).`);
+    }
+    fillXncn(xncn, ledger, afterRef);
+  }
 
   const filled = [...roles.values()];
   for (const ws of filled) fitWrappedRows(ws, fillPlaceholders(ws, text, ws === dccn ? dccnCells : cells));

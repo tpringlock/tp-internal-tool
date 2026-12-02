@@ -5,8 +5,10 @@ import type {
   BillingContractAdvance,
   BillingContractHstt,
   BillingCustomer,
+  BillingDebtHistory,
   BillingPeriodDeduction,
   BillingPeriodInput,
+  BillingPeriodPayment,
   BillingRentCalculation,
   CompanyProfile,
   Database,
@@ -21,7 +23,8 @@ import {
   type OpeningDebtSource,
   type SavedPeriodTransport,
 } from "./hstt-data";
-import { closingDebt, computeHsttTotals, type HsttTotals } from "./hstt-totals";
+import { closingDebt, computeHsttTotals, debtChain, type HsttTotals } from "./hstt-totals";
+import { debtHistoryTotal, type DebtHistory, type DebtHistoryLine, type LedgerPayment, type LedgerPeriod } from "./hstt-ledger";
 import type { HsttInput } from "./hstt-export";
 
 export interface HsttContext {
@@ -35,6 +38,8 @@ export interface HsttContext {
   periodInput: BillingPeriodInput | null;
   transport: HsttTransportRow[];
   deductions: BillingPeriodDeduction[];
+  /** This period's payment rows (0046); empty = one paid_in_period total. */
+  payments: BillingPeriodPayment[];
   /** A confirmed calculation exists for this contract + period start. */
   confirmedForPeriod: boolean;
   vatPercent: number;
@@ -44,6 +49,15 @@ export interface HsttContext {
   opening: { value: number | null; source: OpeningDebtSource };
   totals: HsttTotals;
   closing: number | null;
+  /** XNCN lines before this period (null when the opening debt is not known). */
+  history: DebtHistory | null;
+  /** Same, ignoring this period's typed opening debt (the form toggles it). */
+  chainHistory: DebtHistory | null;
+  /**
+   * The hand-kept lines (0047) do not add up to opening_debt any more (it was
+   * changed after they were saved): they are left out, and the XNCN is refused.
+   */
+  debtHistoryMismatch: { total: number; expected: number } | null;
   missing: HsttMissing[];
 }
 
@@ -68,6 +82,7 @@ export async function loadHsttContext(
     { data: advances },
     { data: confirmedCalcs },
     { data: inputs },
+    { data: historyRows },
   ] = await Promise.all([
     supabase.from("billing_contracts").select("*").eq("id", cid).maybeSingle(),
     supabase.from("billing_contract_hstt").select("*").eq("contract_id", cid).maybeSingle(),
@@ -81,11 +96,12 @@ export async function loadHsttContext(
       .eq("status", "confirmed")
       .not("period_month", "is", null),
     supabase.from("billing_period_inputs").select("*").eq("contract_id", cid),
+    supabase.from("billing_debt_history").select("*").eq("contract_id", cid).order("kind").order("sort_order"),
   ]);
   if (!contract) return null;
 
   const inputIds = (inputs ?? []).map((i) => i.id);
-  const [{ data: customer }, { data: transportRows }, { data: deductionRows }] = await Promise.all([
+  const [{ data: customer }, { data: transportRows }, { data: deductionRows }, { data: paymentRows }] = await Promise.all([
     hstt?.customer_id
       ? supabase.from("billing_customers").select("*").eq("id", hstt.customer_id).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -95,10 +111,25 @@ export async function loadHsttContext(
     inputIds.length
       ? supabase.from("billing_period_deductions").select("*").in("period_input_id", inputIds).order("sort_order")
       : Promise.resolve({ data: [] }),
+    inputIds.length
+      ? supabase.from("billing_period_payments").select("*").in("period_input_id", inputIds).order("sort_order")
+      : Promise.resolve({ data: [] }),
   ]);
 
   const transportBy = Map.groupBy(transportRows ?? [], (r) => r.period_input_id);
   const deductionsBy = Map.groupBy(deductionRows ?? [], (r) => r.period_input_id);
+  const paymentsBy = Map.groupBy(
+    (paymentRows ?? []).map((r) => ({ ...r, amount: Number(r.amount) })),
+    (r) => r.period_input_id,
+  );
+  const inputByFrom = new Map((inputs ?? []).map((i) => [i.period_from, i]));
+  const monthFrom = new Map((confirmedCalcs ?? []).map((c) => [c.period_month, c.period_from]));
+  /** XNCN data of a period input: its invoice and payment rows. */
+  const ledgerExtras = (i: BillingPeriodInput | null | undefined): Omit<LedgerPeriod, "month" | "afterTax" | "paid"> => ({
+    invoiceNo: i?.invoice_no ?? "",
+    invoiceDate: i?.invoice_date ?? null,
+    payments: i ? toLedgerPayments(paymentsBy.get(i.id) ?? []) : [],
+  });
   const vatPercent = hstt ? Number(hstt.vat_percent) : 8;
 
   const confirmed = confirmedDebts({
@@ -148,6 +179,36 @@ export async function loadHsttContext(
   const paid = periodInput ? Number(periodInput.paid_in_period) : 0;
   const closing = opening.value === null ? null : closingDebt({ opening: opening.value, incurred: totals.afterTax, paid });
 
+  // XNCN: the same chain the opening debt was replayed from; a typed opening
+  // debt of this period starts the statement at this period.
+  // The hand-kept lines detail opening_debt: only when they still add up to it.
+  const historyLines = toDebtHistoryLines(historyRows ?? []);
+  const historyTotal = debtHistoryTotal(historyLines);
+  const debtHistoryMismatch =
+    historyLines.length && openingBalance && historyTotal !== openingBalance.amount
+      ? { total: historyTotal, expected: openingBalance.amount }
+      : null;
+  let chainHistory: DebtHistory | null = null;
+  if (calc.period_month) {
+    const chain = debtChain({ month: calc.period_month, opening: openingBalance, confirmed });
+    if (chain.ok) {
+      chainHistory = {
+        base: chain.base,
+        ...(chain.base.kind === "balance" && historyLines.length && !debtHistoryMismatch ? { baseLines: historyLines } : {}),
+        periods: chain.periods.map((p) => ({
+          month: p.month,
+          afterTax: p.afterTax,
+          paid: p.paid,
+          ...ledgerExtras(inputByFrom.get(monthFrom.get(p.month) ?? "")),
+        })),
+      };
+    }
+  }
+  const history: DebtHistory | null =
+    calc.period_month && opening.value !== null && opening.source.kind === "override"
+      ? { base: { kind: "override", month: calc.period_month, amount: opening.value }, periods: [] }
+      : chainHistory;
+
   const missing = hsttMissing({
     calcStatus: calc.status,
     periodMonth: calc.period_month,
@@ -171,12 +232,16 @@ export async function loadHsttContext(
     periodInput,
     transport,
     deductions,
+    payments: periodInput ? (paymentsBy.get(periodInput.id) ?? []) : [],
     confirmedForPeriod: (confirmedCalcs ?? []).some((c) => c.period_from === calc.period_from),
     vatPercent,
     chainOpening,
     opening,
     totals,
     closing,
+    history,
+    chainHistory,
+    debtHistoryMismatch,
     missing,
   };
 }
@@ -208,9 +273,27 @@ export function toHsttInput(ctx: HsttContext): HsttInput {
     deductions: ctx.deductions.map((d) => ({ label: d.label, amount: d.amount })),
     debt: {
       advances: ctx.advances.map((a) => a.amount),
+      advanceDates: ctx.advances.map((a) => a.paid_on),
       advancesNote: hstt.advances_note,
       opening: ctx.opening.value,
       paid: periodInput ? Number(periodInput.paid_in_period) : 0,
+      ...(ctx.history ? { history: ctx.history } : {}),
+      invoiceNo: periodInput?.invoice_no ?? "",
+      invoiceDate: periodInput?.invoice_date ?? null,
+      payments: toLedgerPayments(ctx.payments),
     },
   };
+}
+
+/** Hand-kept lines in print order: invoices, then payments, each by sort order. */
+export function toDebtHistoryLines(
+  rows: readonly Pick<BillingDebtHistory, "kind" | "happened_on" | "doc_no" | "description" | "amount" | "sort_order">[],
+): DebtHistoryLine[] {
+  return [...rows]
+    .sort((a, b) => (a.kind === b.kind ? a.sort_order - b.sort_order : a.kind === "invoice" ? -1 : 1))
+    .map((r) => ({ kind: r.kind, date: r.happened_on, docNo: r.doc_no, text: r.description, amount: Number(r.amount) }));
+}
+
+export function toLedgerPayments(rows: readonly Pick<BillingPeriodPayment, "paid_on" | "description" | "amount">[]): LedgerPayment[] {
+  return rows.map((r) => ({ date: r.paid_on, text: r.description, amount: Number(r.amount) }));
 }

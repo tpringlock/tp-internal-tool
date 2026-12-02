@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";
-import { buildHstt, type HsttInput } from "./hstt-export";
+import { HsttDebtFormMissingError, buildHstt, type HsttInput } from "./hstt-export";
 import { PLACEHOLDERS } from "./hstt-placeholders";
+import { VIETPANEL_HISTORY } from "./__fixtures__/vietpanel-debt-history";
 import {
   GUIDE_SHEET_NAME,
   HsttTemplateError,
@@ -66,6 +67,7 @@ describe("standard template", () => {
     expect(r.sheets).toEqual([
       { name: "ĐNTT", role: "dntt" },
       { name: "ĐCCN", role: "dccn" },
+      { name: "DCCN", role: "xncn" },
       { name: "Giá trị", role: "gia-tri" },
       { name: "Khối lượng", role: "khoi-luong" },
     ]);
@@ -89,7 +91,7 @@ describe("standard template", () => {
     expect(res.totals.afterTax).toBe(T09.afterTax);
     expect(res.closingDebt).toBe(T09.closing);
     const wb = await load(res.buffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "Giá trị", "Khối lượng"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "DCCN", "Giá trị", "Khối lượng"]);
     const gt = wb.getWorksheet("Giá trị")!;
     const after = findRow(gt, 1, "Tổng tiền thuê đã bao gồm");
     expect(gt.getCell(`J${after}`).value).toMatchObject({ result: T09.afterTax });
@@ -106,7 +108,7 @@ describe("editable standard template (download to customise)", () => {
   it("shows the markers, adds the HUONG_DAN sheet, passes the check", async () => {
     const editable = await buildEditableTemplate(standard);
     const wb = await load(editable);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "Giá trị", "Khối lượng", GUIDE_SHEET_NAME]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "DCCN", "Giá trị", "Khối lượng", GUIDE_SHEET_NAME]);
     expect(wb.getWorksheet("Giá trị")!.getColumn(26).hidden).toBe(false);
     const guide = wb.getWorksheet(GUIDE_SHEET_NAME)!;
     const text: string[] = [];
@@ -123,7 +125,7 @@ describe("editable standard template (download to customise)", () => {
     const res = await buildHstt(t09, await buildEditableTemplate(standard));
     expect(res.totals.afterTax).toBe(T09.afterTax);
     const wb = await load(res.buffer);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "Giá trị", "Khối lượng"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "DCCN", "Giá trị", "Khối lượng"]);
     expect(wb.getWorksheet("Giá trị")!.getColumn(26).hidden).toBe(true);
   });
 });
@@ -182,7 +184,7 @@ describe("TEST templates: the generated file keeps the template's look", () => {
     const res = await buildHstt(t09, tpl);
     expect(res.totals.afterTax).toBe(T09.afterTax);
     const out = await load(res.buffer);
-    expect(out.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "Giá trị"]);
+    expect(out.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "DCCN", "Giá trị"]);
     expect(out.getWorksheet("ĐCCN")!.getCell("G27").value).toMatchObject({ result: T09.afterTax });
   });
 
@@ -328,7 +330,7 @@ describe("validateTemplate – errors block, warnings do not", () => {
       }),
     );
     expect(codes(none)).toEqual(["noRoleSheet"]);
-    expect(codes(none, "warnings")).toEqual(Array(4).fill("unmarkedPlaceholders"));
+    expect(codes(none, "warnings")).toEqual(Array(5).fill("unmarkedPlaceholders"));
   });
 
   it("formula pointing to another file; reference to a missing sheet is a warning", async () => {
@@ -380,5 +382,160 @@ describe("validateTemplate – errors block, warnings do not", () => {
   it("buildHstt refuses a template with errors", async () => {
     const tpl = await variant((wb) => (wb.getWorksheet("Giá trị")!.getCell("Z32").value = null));
     await expect(buildHstt(t09, tpl)).rejects.toBeInstanceOf(HsttTemplateError);
+  });
+});
+
+describe("Biên bản xác nhận công nợ (XNCN) – chosen at download", () => {
+  const t09x: HsttInput = {
+    ...t09,
+    debt: {
+      ...t09.debt,
+      advanceDates: ["2025-12-11", "2026-04-20"],
+      history: { base: { kind: "balance", month: "2026-08", amount: 2_906_447_532 }, periods: [] },
+    },
+  };
+  const text = (ws: ExcelJS.Worksheet, addr: string) => plain(ws.getCell(addr).value);
+
+  it("keeps XNCN, drops ĐCCN, lists advances / increases / payments, remaining = ĐCCN closing debt", async () => {
+    const res = await buildHstt(t09x, standard, { debtForm: "xncn" });
+    expect(res.closingDebt).toBe(T09.closing);
+    const wb = await load(res.buffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "DCCN", "Giá trị", "Khối lượng"]);
+    const ws = wb.getWorksheet("DCCN")!;
+    const gt = wb.getWorksheet("Giá trị")!;
+    const after = findRow(gt, 1, "Tổng tiền thuê đã bao gồm");
+
+    const r1 = findRow(ws, 3, "Số tiền đặt cọc");
+    expect(ws.getCell(`D${r1}`).value).toMatchObject({ formula: `SUM(D${r1 + 1}:D${r1 + 2})`, result: 1_679_373_734 });
+    expect(ws.getCell(`B${r1 + 1}`).value).toEqual(new Date(Date.UTC(2025, 11, 11)));
+    expect([text(ws, `C${r1 + 1}`), ws.getCell(`D${r1 + 1}`).value]).toEqual(["Đặt cọc lần 1", 1_255_054_014]);
+    expect([text(ws, `C${r1 + 2}`), ws.getCell(`D${r1 + 2}`).value]).toEqual(["Đặt cọc lần 2", 424_319_720]);
+
+    const r2 = r1 + 3;
+    expect(text(ws, `C${r2}`)).toBe("Số phát sinh tăng trong kỳ");
+    expect(ws.getCell(`D${r2}`).value).toMatchObject({ formula: `SUM(D${r2 + 1}:D${r2 + 2})`, result: 3_707_244_432 });
+    expect([text(ws, `C${r2 + 1}`), ws.getCell(`D${r2 + 1}`).value]).toEqual(["Công nợ đến hết tháng 08/2026", 2_906_447_532]);
+    expect(text(ws, `C${r2 + 2}`)).toBe("Giá trị cho thuê tháng 09/2026");
+    expect(ws.getCell(`D${r2 + 2}`).value).toMatchObject({ formula: `'Giá trị'!J${after}`, result: T09.afterTax });
+    expect(ws.getCell(`B${r2 + 2}`).value).toBeNull();
+
+    const r3 = r2 + 3;
+    expect(text(ws, `C${r3}`)).toBe("Số phát sinh giảm trong kỳ");
+    expect([text(ws, `C${r3 + 1}`), ws.getCell(`D${r3 + 1}`).value]).toEqual(["Thanh toán tiền thuê kỳ tháng 09/2026", 1_550_000_000]);
+
+    const r4 = r3 + 2;
+    expect(text(ws, `C${r4}`)).toBe("CÔNG NỢ CÒN LẠI");
+    expect(ws.getCell(`D${r4}`).value).toMatchObject({ formula: `D${r2}-D${r3}`, result: T09.closing });
+    expect(text(ws, `A${r4 + 1}`)).toBe("Bằng chữ: Hai tỷ, một trăm năm mươi bảy triệu, hai trăm bốn mươi tư nghìn, bốn trăm ba mươi hai đồng./.");
+    expect(text(ws, `A${r4 + 2}`)).toBe("Công nợ trên chưa tính khoản đặt cọc: 1.679.373.734 đồng.");
+    // Line rows keep the template's look; nothing left to fill; column Z hidden and empty.
+    expect(style(ws.getCell(`D${r2 + 1}`))).toBe(style(ws.getCell(`D${r1 + 1}`)));
+    ws.eachRow((row) =>
+      row.eachCell((c) => expect(String(plain(c.value) ?? ""), c.address).not.toContain("{{")),
+    );
+    expect(ws.getColumn(26).hidden).toBe(true);
+    expect(ws.getColumn(26).values.filter((v) => v !== null && v !== undefined)).toEqual([]);
+    // Template A1:E42, 7 marker rows -> 9 rows.
+    expect(ws.pageSetup.printArea).toBe("A1:E44");
+  });
+
+  it("prints the invoice and each payment row with its date", async () => {
+    const input: HsttInput = {
+      ...t09x,
+      debt: {
+        ...t09x.debt,
+        invoiceNo: "00000301",
+        invoiceDate: "2026-09-30",
+        payments: [
+          { date: "2026-09-10", text: "Việt Panel thanh toán tiền thuê TBXD", amount: 1_000_000_000 },
+          { date: "2026-09-20", text: "", amount: 550_000_000 },
+        ],
+      },
+    };
+    const ws = (await load((await buildHstt(input, standard, { debtForm: "xncn" })).buffer)).getWorksheet("DCCN")!;
+    const r2 = findRow(ws, 3, "Số phát sinh tăng trong kỳ");
+    expect(ws.getCell(`B${r2 + 2}`).value).toEqual(new Date(Date.UTC(2026, 8, 30)));
+    expect(text(ws, `C${r2 + 2}`)).toBe("Giá trị cho thuê theo hóa đơn số 00000301");
+    const r3 = findRow(ws, 3, "Số phát sinh giảm trong kỳ");
+    expect(ws.getCell(`D${r3}`).value).toMatchObject({ formula: `SUM(D${r3 + 1}:D${r3 + 2})`, result: 1_550_000_000 });
+    expect([ws.getCell(`B${r3 + 1}`).value, text(ws, `C${r3 + 1}`), ws.getCell(`D${r3 + 1}`).value]).toEqual([
+      new Date(Date.UTC(2026, 8, 10)),
+      "Việt Panel thanh toán tiền thuê TBXD",
+      1_000_000_000,
+    ]);
+    expect(text(ws, `C${r3 + 2}`)).toBe("Thanh toán tiền thuê kỳ tháng 09/2026");
+    expect(ws.getCell(`D${r3 + 3}`).value).toMatchObject({ result: T09.closing });
+  });
+
+  it("prints the debt kept by hand line by line instead of one total (0047)", async () => {
+    const input: HsttInput = { ...t09x, debt: { ...t09x.debt, history: { ...t09x.debt.history!, baseLines: VIETPANEL_HISTORY } } };
+    const res = await buildHstt(input, standard, { debtForm: "xncn" });
+    expect(res.closingDebt).toBe(T09.closing);
+    const ws = (await load(res.buffer)).getWorksheet("DCCN")!;
+    const r2 = findRow(ws, 3, "Số phát sinh tăng trong kỳ");
+    const r3 = findRow(ws, 3, "Số phát sinh giảm trong kỳ");
+    // 9 hand-kept invoices + this period; 13 hand-kept payments + this period's payment.
+    expect(r3 - r2 - 1).toBe(10);
+    expect([ws.getCell(`B${r2 + 1}`).value, text(ws, `C${r2 + 1}`), ws.getCell(`D${r2 + 1}`).value]).toEqual([
+      new Date(Date.UTC(2025, 4, 15)),
+      "Giá trị cho thuê theo hóa đơn số 00000360",
+      30_768_025,
+    ]);
+    expect(ws.getCell(`D${r2}`).value).toMatchObject({ result: 8_637_386_545 + T09.afterTax });
+    expect(ws.getCell(`D${r3}`).value).toMatchObject({ result: 5_730_939_013 + 1_550_000_000 });
+    expect(text(ws, `C${r3 + 13}`)).toBe("Việt Panel thanh toán tiền thuê TBXD");
+    expect(ws.getCell(`D${r3 + 15}`).value).toMatchObject({ result: T09.closing });
+    expect(findRow(ws, 3, "Công nợ đến hết tháng 08/2026")).toBe(0);
+  });
+
+  it("refuses payment rows that do not add up to the payment of the period", async () => {
+    const input: HsttInput = { ...t09x, debt: { ...t09x.debt, payments: [{ date: null, text: "", amount: 1 }] } };
+    await expect(buildHstt(input, standard, { debtForm: "xncn" })).rejects.toThrow(/không khớp/);
+  });
+
+  it("debtForm dccn drops XNCN", async () => {
+    const wb = await load((await buildHstt(t09x, standard, { debtForm: "dccn" })).buffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "ĐCCN", "Giá trị", "Khối lượng"]);
+  });
+
+  it("without history the XNCN starts from this period's opening debt", async () => {
+    const ws = (await load((await buildHstt(t09, standard, { debtForm: "xncn" })).buffer)).getWorksheet("DCCN")!;
+    const r2 = findRow(ws, 3, "Số phát sinh tăng trong kỳ");
+    expect([text(ws, `C${r2 + 1}`), ws.getCell(`D${r2 + 1}`).value]).toEqual(["Công nợ đầu kỳ tháng 09/2026", 2_906_447_532]);
+    expect(ws.getCell(`B${findRow(ws, 3, "Số tiền đặt cọc") + 1}`).value).toBeNull();
+  });
+
+  it("a section without lines totals 0", async () => {
+    const res = await buildHstt({ ...t09x, debt: { ...t09x.debt, advances: [], advanceDates: [], paid: 0 } }, standard, {
+      debtForm: "xncn",
+    });
+    const ws = (await load(res.buffer)).getWorksheet("DCCN")!;
+    const r1 = findRow(ws, 3, "Số tiền đặt cọc");
+    expect(ws.getCell(`D${r1}`).value).toBe(0);
+    expect(text(ws, `C${r1 + 1}`)).toBe("Số phát sinh tăng trong kỳ");
+    const r3 = findRow(ws, 3, "Số phát sinh giảm trong kỳ");
+    expect(ws.getCell(`D${r3}`).value).toBe(0);
+    expect(ws.getCell(`D${r3 + 1}`).value).toMatchObject({ result: T09.afterTax + 2_906_447_532 });
+  });
+
+  it("refuses a history that does not add up to the ĐCCN closing debt", async () => {
+    const wrong = { ...t09x, debt: { ...t09x.debt, history: { ...t09x.debt.history!, base: { kind: "balance" as const, month: "2026-08", amount: 1 } } } };
+    await expect(buildHstt(wrong, standard, { debtForm: "xncn" })).rejects.toThrow(/không khớp/);
+  });
+
+  it("a template with only the ĐCCN cannot give an XNCN; one with neither gives the rest", async () => {
+    const onlyDccn = await variant((wb) => wb.removeWorksheet(wb.getWorksheet("DCCN")!.id));
+    await expect(buildHstt(t09x, onlyDccn, { debtForm: "xncn" })).rejects.toBeInstanceOf(HsttDebtFormMissingError);
+    const neither = await variant((wb) => {
+      wb.removeWorksheet(wb.getWorksheet("DCCN")!.id);
+      wb.removeWorksheet(wb.getWorksheet("ĐCCN")!.id);
+    });
+    const wb = await load((await buildHstt(t09x, neither, { debtForm: "xncn" })).buffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "Giá trị", "Khối lượng"]);
+  });
+
+  it("validateTemplate: the xn:* markers are required on an XNCN sheet", async () => {
+    const r = await validateTemplate(await variant((wb) => (wb.getWorksheet("DCCN")!.getCell("Z26").value = null)));
+    expect(r.errors).toEqual([{ level: "error", code: "missingMarker", sheet: "DCCN", values: { marker: "xn:dong-tang" } }]);
   });
 });

@@ -465,6 +465,27 @@ export const advancesSchema = z.object({
     .max(100),
 });
 
+/**
+ * Debt kept by hand before the app (0047): its invoices and payments, which
+ * the XNCN prints instead of the opening-debt total (JSON from the editor).
+ */
+export const debtHistorySchema = z.object({
+  items: z
+    .array(
+      z.object({
+        kind: z.enum(["invoice", "payment"]),
+        happened_on: z
+          .union([isoDate, z.literal("")])
+          .nullish()
+          .transform((v) => (v ? v : null)),
+        doc_no: hsttText(50),
+        description: hsttText(300),
+        amount: wholeAmount.refine((v) => v !== 0, "moneyInvalid"),
+      }),
+    )
+    .max(500),
+});
+
 /** Per-period inputs of a billing month (JSON from the calculation page). */
 export const periodInputsSchema = z.object({
   calc_id: z.string().uuid(),
@@ -490,6 +511,28 @@ export const periodInputsSchema = z.object({
       }),
     )
     .max(20),
+  /**
+   * XNCN flow only (0046): the period's invoice and each payment. Absent (ĐCCN
+   * flow) = keep what is saved; when present, paid_in_period is their sum.
+   */
+  invoice_no: z.string().trim().max(50, "textTooLong").optional(),
+  invoice_date: z
+    .union([isoDate, z.literal("")])
+    .nullish()
+    .transform((v) => (v ? v : null)),
+  payments: z
+    .array(
+      z.object({
+        paid_on: z
+          .union([isoDate, z.literal("")])
+          .nullish()
+          .transform((v) => (v ? v : null)),
+        description: hsttText(300),
+        amount: wholeAmount.refine((v) => v !== 0, "moneyInvalid"),
+      }),
+    )
+    .max(100)
+    .optional(),
 });
 
 export type PeriodInputsInput = z.infer<typeof periodInputsSchema>;

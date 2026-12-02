@@ -1,6 +1,6 @@
 # Cách tự làm mẫu HSTT cho một khách hàng
 
-Tài liệu cho kế toán. Mẫu HSTT là một file Excel (.xlsx) có sẵn khung 4 biểu: Đề nghị thanh toán (ĐNTT), Đối chiếu công nợ (ĐCCN), Đối chiếu giá trị, Đối chiếu khối lượng. Khi bấm **Tải HSTT**, hệ thống lấy mẫu của hợp đồng, điền số liệu của kỳ và trả về file hoàn chỉnh. Hợp đồng chưa gán mẫu riêng thì dùng **Mẫu chuẩn TP**.
+Tài liệu cho kế toán. Mẫu HSTT là một file Excel (.xlsx) có sẵn khung các biểu: Đề nghị thanh toán (ĐNTT), Đối chiếu công nợ (ĐCCN), Xác nhận công nợ (sheet DCCN), Đối chiếu giá trị, Đối chiếu khối lượng. Khi bấm **Tải HSTT**, hệ thống lấy mẫu của hợp đồng, điền số liệu của kỳ và trả về file hoàn chỉnh. Hợp đồng chưa gán mẫu riêng thì dùng **Mẫu chuẩn TP**.
 
 Khách muốn khác mẫu chuẩn (đổi câu chữ, font, thêm logo, bỏ bớt biểu…) thì làm mẫu riêng theo các bước dưới đây.
 
@@ -76,12 +76,15 @@ Sau đó **luôn dùng bước "Tải file thử"** (mục 6) và xem bản in (
 |---|---|
 | `sheet:dntt` | Giấy đề nghị thanh toán |
 | `sheet:dccn` | Biên bản đối chiếu công nợ |
+| `sheet:xncn` | Biên bản xác nhận công nợ |
 | `sheet:gia-tri` | Biên bản đối chiếu giá trị thuê thiết bị |
 | `sheet:khoi-luong` | Biên bản đối chiếu khối lượng thuê thiết bị |
 | `sheet:huong-dan` | Sheet hướng dẫn (bị bỏ khi xuất) |
 | (để trống) | Sheet giữ nguyên, không điền |
 
 Mỗi biểu chỉ được có 1 sheet.
+
+**Đối chiếu hay xác nhận công nợ:** mẫu có thể có cả `sheet:dccn` và `sheet:xncn`. Lúc bấm **Tải HSTT**, người tải chọn 1 trong 2 biên bản (mặc định: xác nhận công nợ), biên bản còn lại bị bỏ khỏi file. Mẫu chỉ có 1 trong 2 thì trang chỉ cho tải biên bản đó. Đừng để sheet khác tham chiếu công thức tới 2 sheet này, vì sheet không được chọn sẽ bị xóa.
 
 ### Cột Z của biểu Giá trị và Khối lượng: dòng mẫu của bảng
 
@@ -100,6 +103,22 @@ Các dấu phải nằm trên **các dòng liền nhau, đúng thứ tự**. Kh�
 | `total:sau-thue` | Tổng tiền sau thuế | ✔ | |
 | `bang-chu` | Dòng bằng chữ (không bắt buộc) | tùy | |
 
+### Cột Z của biểu Xác nhận công nợ: các dòng của bảng công nợ
+
+7 dấu, cũng phải **liền nhau, đúng thứ tự**. Cột dữ liệu cố định: **B** ngày, **C** nội dung, **D** số tiền (các cột khác, ví dụ STT ở A, "(1)" ở E, giữ như mẫu). Hệ thống tự điền tổng mỗi mục ở ô D.
+
+| Dấu | Dòng |
+|---|---|
+| `xn:dat-coc` | Mục 1 "Số tiền đặt cọc" (D = tổng) |
+| `xn:dong-dat-coc` | Mỗi lần đặt cọc / tạm ứng một dòng (ngày, "Đặt cọc lần N", số tiền) |
+| `xn:tang` | Mục 2 "Số phát sinh tăng" (D = tổng) |
+| `xn:dong-tang` | Mỗi khoản tăng một dòng: nợ chuyển sang (đến hết tháng làm tay, hoặc nợ đầu kỳ ghi đè) và tiền thuê sau thuế từng kỳ đã xác nhận, kỳ đang tải ở cuối (công thức trỏ sang biểu Giá trị) |
+| `xn:giam` | Mục 3 "Số phát sinh giảm" (D = tổng) |
+| `xn:dong-giam` | Mỗi kỳ có thanh toán một dòng ("Thanh toán tiền thuê kỳ tháng …") |
+| `xn:con-lai` | Mục 4 "Công nợ còn lại" (D = mục 2 − mục 3, luôn bằng nợ cuối kỳ của biên bản đối chiếu) |
+
+Số/ngày hóa đơn và từng lần thanh toán lấy từ khối **Dữ liệu kỳ** (luồng Xác nhận công nợ). Kỳ chưa nhập hóa đơn in "Giá trị cho thuê tháng MM/YYYY", ngày để trống; kỳ cũ chỉ có 1 số "đã thanh toán" in 1 dòng, ngày để trống.
+
 ### Ô dữ liệu `{{…}}`
 
 Gõ đúng chữ thường, không dấu cách. Danh sách đầy đủ kèm ví dụ ở sheet `HUONG_DAN`.
@@ -107,7 +126,7 @@ Gõ đúng chữ thường, không dấu cách. Danh sách đầy đủ kèm ví
 - **Kỳ, hợp đồng:** `{{thang}}` (09/2026), `{{nam}}`, `{{ky.tu}}`, `{{ky.den}}`, `{{can_cu_hd}}` (câu "Căn cứ hợp đồng…"), `{{du_an.ten}}`, `{{du_an.dia_chi}}`, `{{vat_phan_tram}}` (8), `{{bang_chu}}` (tổng sau thuế bằng chữ).
 - **Bên A (khách):** `{{a.ten_in_hoa}}`, `{{a.dia_chi}}`, `{{a.dien_thoai}}`, `{{a.so_tk}}`, `{{a.ngan_hang}}`, `{{a.mst}}`, `{{a.dai_dien}}`, `{{a.chuc_vu}}`.
 - **Bên B (TP):** `{{b.ten_in_hoa}}`, `{{b.ten_2_dong}}`, `{{b.ten_thuong}}`, `{{b.ten_thu_huong}}`, `{{b.dia_chi}}`, `{{b.dia_chi_ngan}}`, `{{b.dien_thoai}}`, `{{b.so_tk}}`, `{{b.ngan_hang}}`, `{{b.mst}}`, `{{b.dai_dien}}`, `{{b.chuc_vu}}`, `{{b.noi_lap}}`.
-- **Công nợ (ô số, đứng một mình):** `{{cn.tam_ung}}`, `{{cn.no_dau_ky}}`, `{{cn.phat_sinh}}`, `{{cn.thanh_toan}}`, `{{cn.no_cuoi_ky}}`; bằng chữ: `{{cn.bang_chu}}`.
+- **Công nợ (ô số, đứng một mình):** `{{cn.tam_ung}}`, `{{cn.no_dau_ky}}`, `{{cn.phat_sinh}}`, `{{cn.thanh_toan}}`, `{{cn.no_cuoi_ky}}`; bằng chữ: `{{cn.bang_chu}}`; tổng tạm ứng viết trong câu: `{{cn.tam_ung_so}}` (1.679.373.734).
 - **Đề nghị thanh toán:** `{{dntt.so_tien}}` (ô số), `{{dntt.bang_chu}}`.
 
 Ví dụ câu ghép: `Hai bên cùng nhau đối chiếu công nợ tiền thuê thiết bị dự án {{du_an.ten}}, {{du_an.dia_chi}} như sau:` → "… dự án Senci, KCN Phúc Điền, Hải Dương như sau:".

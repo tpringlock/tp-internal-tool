@@ -91,22 +91,31 @@ export type OpeningDebtResult =
   /** missingMonth = the first unconfirmed month in the chain; null = no starting balance at all. */
   | { ok: false; missingMonth: string | null };
 
+/** Where a debt chain starts: the debt at the END of a hand-made month, or a period's typed opening debt. */
+export type DebtBase =
+  | { kind: "balance"; month: string; amount: number }
+  | { kind: "override"; month: string; amount: number };
+
+export type DebtChainResult =
+  | { ok: true; base: DebtBase; periods: ConfirmedPeriodDebt[] }
+  | { ok: false; missingMonth: string | null };
+
 /**
- * Opening debt of `month` from the chain of CONFIRMED periods only: the
- * closing debt of the previous month, walking back until the contract's
- * opening balance (debt at the END of opening.month) or a confirmed period
- * whose opening debt was typed by hand. Every month in between must be
- * confirmed. A typed opening debt for `month` itself is the caller's business.
+ * The confirmed periods before `month` that its opening debt is replayed
+ * from, and where the replay starts: the contract's opening balance (debt at
+ * the END of opening.month) or the latest confirmed period whose opening debt
+ * was typed by hand (then that period is the first of `periods`). Every month
+ * in between must be confirmed.
  *
  * Months up to opening.month were done by hand: their calculations (even
  * confirmed on the web) are ignored, the first month after it starts from
- * opening.amount, and a hand-made month itself has no opening debt here.
+ * opening.amount, and a hand-made month itself has no chain.
  */
-export function openingDebtFor(input: {
+export function debtChain(input: {
   month: string;
   opening: { amount: number; month: string } | null;
   confirmed: readonly ConfirmedPeriodDebt[];
-}): OpeningDebtResult {
+}): DebtChainResult {
   const handMade = (m: string) => input.opening !== null && m <= input.opening.month;
   if (handMade(input.month)) return { ok: false, missingMonth: null };
   const confirmed = input.confirmed.filter((p) => !handMade(p.month));
@@ -115,24 +124,40 @@ export function openingDebtFor(input: {
     input.opening !== null || confirmed.some((p) => p.month < input.month && p.openingOverride !== null);
   if (!hasBase) return { ok: false, missingMonth: null };
 
-  // Walk back to the base, collecting the periods to replay.
-  const chain: ConfirmedPeriodDebt[] = [];
-  let base = 0;
+  const periods: ConfirmedPeriodDebt[] = [];
   for (let m = previousMonth(input.month); ; m = previousMonth(m)) {
     if (input.opening && m === input.opening.month) {
-      base = input.opening.amount;
-      break;
+      return { ok: true, base: { kind: "balance", month: m, amount: input.opening.amount }, periods };
     }
     const p = byMonth.get(m);
     if (!p) return { ok: false, missingMonth: m };
-    chain.unshift(p);
-    if (p.openingOverride !== null) break;
+    periods.unshift(p);
+    if (p.openingOverride !== null) {
+      return { ok: true, base: { kind: "override", month: m, amount: p.openingOverride }, periods };
+    }
   }
+}
 
-  let debt = base;
-  for (const p of chain) {
+/** Debt after replaying `periods` from `base` (a typed opening debt of a period replaces the running one). */
+export function replayDebt(base: DebtBase, periods: readonly ConfirmedPeriodDebt[]): number {
+  let debt = base.kind === "balance" ? base.amount : 0;
+  for (const p of periods) {
     const opening = p.openingOverride ?? debt;
     debt = closingDebt({ opening, incurred: p.afterTax, paid: p.paid });
   }
-  return { ok: true, value: debt };
+  return debt;
+}
+
+/**
+ * Opening debt of `month` from the chain of CONFIRMED periods only (see
+ * debtChain). A typed opening debt for `month` itself is the caller's business.
+ */
+export function openingDebtFor(input: {
+  month: string;
+  opening: { amount: number; month: string } | null;
+  confirmed: readonly ConfirmedPeriodDebt[];
+}): OpeningDebtResult {
+  const chain = debtChain(input);
+  if (!chain.ok) return chain;
+  return { ok: true, value: replayDebt(chain.base, chain.periods) };
 }

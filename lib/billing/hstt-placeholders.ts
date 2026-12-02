@@ -14,14 +14,26 @@
 export const MARKER_COLUMN = 26; // Z
 export const ROLE_PREFIX = "sheet:";
 
-export const SHEET_ROLES = ["dntt", "dccn", "gia-tri", "khoi-luong"] as const;
+export const SHEET_ROLES = ["dntt", "dccn", "xncn", "gia-tri", "khoi-luong"] as const;
 export type SheetRole = (typeof SHEET_ROLES)[number];
 /** Z1 value of a guide sheet (removed from the generated file). */
 export const GUIDE_ROLE = "huong-dan";
 
+/**
+ * The two debt statements: a template may hold both, the HSTT keeps the one
+ * chosen at download time (default: xncn) and drops the other.
+ */
+export const DEBT_FORMS = ["xncn", "dccn"] as const;
+export type DebtForm = (typeof DEBT_FORMS)[number];
+export const DEFAULT_DEBT_FORM: DebtForm = "xncn";
+export function parseDebtForm(value: unknown): DebtForm | null {
+  return (DEBT_FORMS as readonly unknown[]).includes(value) ? (value as DebtForm) : null;
+}
+
 export const ROLE_LABELS: Record<SheetRole, string> = {
   dntt: "Giấy đề nghị thanh toán (ĐNTT)",
   dccn: "Biên bản đối chiếu công nợ (ĐCCN)",
+  xncn: "Biên bản xác nhận công nợ (sheet DCCN)",
   "gia-tri": "Biên bản đối chiếu giá trị thuê thiết bị",
   "khoi-luong": "Biên bản đối chiếu khối lượng thuê thiết bị",
 };
@@ -37,6 +49,13 @@ export const MARKERS = {
   "total:vat": "Dòng tiền thuế GTGT (dòng giảm trừ, nếu có, chèn ngay dưới và dùng định dạng của dòng này)",
   "total:sau-thue": "Dòng tổng tiền sau thuế",
   "bang-chu": "Dòng số tiền bằng chữ (chỉ để dễ nhìn, không bắt buộc)",
+  "xn:dat-coc": "Dòng mục 1 Số tiền đặt cọc (ô D = tổng các lần đặt cọc)",
+  "xn:dong-dat-coc": "Mỗi lần đặt cọc một dòng (B ngày, C nội dung, D số tiền)",
+  "xn:tang": "Dòng mục 2 Số phát sinh tăng trong kỳ (ô D = tổng)",
+  "xn:dong-tang": "Mỗi khoản phát sinh tăng một dòng (B ngày, C nội dung, D số tiền)",
+  "xn:giam": "Dòng mục 3 Số phát sinh giảm trong kỳ (ô D = tổng)",
+  "xn:dong-giam": "Mỗi khoản phát sinh giảm (thanh toán) một dòng (B ngày, C nội dung, D số tiền)",
+  "xn:con-lai": "Dòng mục 4 Công nợ còn lại (ô D = mục 2 - mục 3)",
 } as const;
 export type MarkerKey = keyof typeof MARKERS;
 
@@ -57,6 +76,7 @@ const TABLE_MARKERS = [
 export const ROLE_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
   dntt: [],
   dccn: [],
+  xncn: ["xn:dat-coc", "xn:dong-dat-coc", "xn:tang", "xn:dong-tang", "xn:giam", "xn:dong-giam", "xn:con-lai"],
   "gia-tri": [...TABLE_MARKERS, "total:truoc-thue", "total:vat", "total:sau-thue"],
   "khoi-luong": TABLE_MARKERS,
 };
@@ -64,6 +84,7 @@ export const ROLE_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
 export const ROLE_OPTIONAL_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
   dntt: [],
   dccn: [],
+  xncn: [],
   "gia-tri": ["bang-chu"],
   "khoi-luong": [],
 };
@@ -128,6 +149,7 @@ export const PLACEHOLDERS: readonly PlaceholderSpec[] = [
   p("cn.phat_sinh", CN, "Phát sinh trong kỳ = tổng sau thuế (số)", "800.796.900", "number"),
   p("cn.thanh_toan", CN, "Bên A đã thanh toán trong kỳ (số)", "1.550.000.000", "number"),
   p("cn.no_cuoi_ky", CN, "Nợ cuối kỳ (số)", "2.157.244.432", "number"),
+  p("cn.tam_ung_so", CN, "Bên A đã tạm ứng / đặt cọc, viết trong câu", "1.679.373.734"),
   p("cn.bang_chu", CN, "Nợ cuối kỳ bằng chữ", "Hai tỷ, một trăm năm mươi bảy triệu, …"),
   p("dntt.so_tien", DN, "Số tiền đề nghị = tổng sau thuế (số)", "800.796.900", "number"),
   p("dntt.bang_chu", DN, "Số tiền đề nghị bằng chữ", "Tám trăm triệu, bảy trăm chín mươi sáu nghìn, chín trăm đồng./."),
@@ -142,6 +164,7 @@ export const NUMBER_PLACEHOLDERS: ReadonlySet<string> = new Set(
 export const ROLE_EXPECTED_PLACEHOLDERS: Record<SheetRole, readonly string[]> = {
   dntt: ["dntt.so_tien"],
   dccn: ["cn.no_dau_ky", "cn.phat_sinh", "cn.thanh_toan", "cn.no_cuoi_ky"],
+  xncn: [],
   "gia-tri": [],
   "khoi-luong": [],
 };
