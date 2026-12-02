@@ -3,12 +3,14 @@ import { getTranslations } from "next-intl/server";
 import { requireBillingViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
-import { buildHstt } from "@/lib/billing/hstt-export";
+import { HsttDebtFormMissingError, buildHstt } from "@/lib/billing/hstt-export";
+import { DEFAULT_DEBT_FORM, parseDebtForm } from "@/lib/billing/hstt-placeholders";
 import { missingMessage } from "@/lib/billing/hstt-data";
 import { loadHsttContext, toHsttInput } from "@/lib/billing/hstt-server";
 import { HsttTemplateError } from "@/lib/billing/hstt-template";
 import { resolveHsttTemplate } from "@/lib/billing/hstt-templates-server";
 import { XLSX_MIME } from "@/lib/billing/server";
+import { formatNumber } from "@/lib/format";
 
 // exceljs needs Node APIs (Buffer, streams).
 export const runtime = "nodejs";
@@ -20,8 +22,9 @@ const text = (body: string, status: number) =>
   });
 
 /**
- * Download the HSTT (4 sheets) of a CONFIRMED billing-month calculation of a
- * real contract, filled into the contract's template (GĐ4) or the standard
+ * Download the HSTT (4 sheets: ĐNTT, the debt statement chosen with
+ * ?bien_ban=xncn|dccn (default xncn), Giá trị, Khối lượng) of a CONFIRMED
+ * billing-month calculation of a real contract, filled into the contract's template (GĐ4) or the standard
  * TP one. Viewers may download. When data is missing, nothing is generated:
  * 409 with the list of what is missing (the page shows the same list and
  * hides the button). Every download is logged in billing_hstt_exports with
@@ -35,6 +38,9 @@ export async function GET(
   const { id } = await params;
   const t = await getTranslations("Hstt");
   const tt = await getTranslations("HsttTemplates");
+  const formParam = request.nextUrl.searchParams.get("bien_ban");
+  const debtForm = formParam === null ? DEFAULT_DEBT_FORM : parseDebtForm(formParam);
+  if (!debtForm) return text("Bad request", 400);
 
   const supabase = await createClient();
   const ctx = await loadHsttContext(supabase, id);
@@ -44,14 +50,32 @@ export async function GET(
     return text(`${t("missingTitle")}\n${lines.join("\n")}`, 409);
   }
 
+  // The hand-kept debt lines no longer add up to the opening debt: the
+  // statement would print a total that differs from them.
+  if (debtForm === "xncn" && ctx.debtHistoryMismatch) {
+    return text(
+      t("debtHistory.mismatchExport", {
+        total: formatNumber(ctx.debtHistoryMismatch.total),
+        expected: formatNumber(ctx.debtHistoryMismatch.expected),
+      }),
+      409,
+    );
+  }
+
   const template = await resolveHsttTemplate(supabase, ctx.contract.id);
   if ("error" in template) return text(tt("errTemplateFileMissing", { name: template.template.name }), 409);
 
   const input = toHsttInput(ctx);
   let result: Awaited<ReturnType<typeof buildHstt>>;
   try {
-    result = await buildHstt(input, template.buffer);
+    result = await buildHstt(input, template.buffer, { debtForm });
   } catch (e) {
+    if (e instanceof HsttDebtFormMissingError) {
+      return text(
+        tt("errDebtFormMissing", { name: template.template?.name ?? tt("standard"), form: t(`debtForm.${debtForm}`) }),
+        409,
+      );
+    }
     if (e instanceof HsttTemplateError) {
       return text(tt("errTemplateBroken", { name: template.template?.name ?? tt("standard") }), 409);
     }
@@ -87,6 +111,7 @@ export async function GET(
       closing: result.closingDebt,
       template_id: template.template?.templateId ?? null,
       template_version: template.template?.version ?? null,
+      debt_form: debtForm,
     },
     ip: request.headers.get("x-forwarded-for"),
   });

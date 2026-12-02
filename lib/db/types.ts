@@ -583,7 +583,46 @@ export type BillingPeriodInput = {
   /** null = computed from the chain of confirmed periods. */
   opening_debt_override: number | null;
   note: string;
+  /** VAT invoice of the period, printed on the XNCN (0046). "" = not issued yet. */
+  invoice_no: string;
+  invoice_date: string | null;
   updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/**
+ * One payment of Bên A in a period (0046, XNCN section 3). When a period has
+ * rows, paid_in_period is their sum (written by savePeriodInputs).
+ */
+export type BillingPeriodPayment = {
+  id: string;
+  period_input_id: string;
+  paid_on: string | null;
+  description: string;
+  amount: number;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BillingDebtHistoryKind = "invoice" | "payment";
+
+/**
+ * One line of the debt kept by hand before the app (0047): a VAT invoice
+ * (phát sinh tăng) or a payment of Bên A (phát sinh giảm). Accepted only when
+ * Σ invoice - Σ payment = billing_contract_hstt.opening_debt; the XNCN then
+ * prints these lines instead of "Công nợ đến hết tháng …".
+ */
+export type BillingDebtHistory = {
+  id: string;
+  contract_id: string;
+  kind: BillingDebtHistoryKind;
+  happened_on: string | null;
+  doc_no: string;
+  description: string;
+  amount: number;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 };
@@ -1073,7 +1112,15 @@ export interface Database {
         BillingPeriodInput,
         Insert<
           BillingPeriodInput,
-          "id" | "paid_in_period" | "opening_debt_override" | "note" | "updated_by" | "created_at" | "updated_at"
+          | "id"
+          | "paid_in_period"
+          | "opening_debt_override"
+          | "note"
+          | "invoice_no"
+          | "invoice_date"
+          | "updated_by"
+          | "created_at"
+          | "updated_at"
         >,
         Partial<BillingPeriodInput>
       >;
@@ -1089,6 +1136,16 @@ export interface Database {
         BillingPeriodDeduction,
         Insert<BillingPeriodDeduction, "id" | "sort_order" | "created_at" | "updated_at">,
         Partial<BillingPeriodDeduction>
+      >;
+      billing_period_payments: Table<
+        BillingPeriodPayment,
+        Insert<BillingPeriodPayment, "id" | "paid_on" | "description" | "sort_order" | "created_at" | "updated_at">,
+        Partial<BillingPeriodPayment>
+      >;
+      billing_debt_history: Table<
+        BillingDebtHistory,
+        Insert<BillingDebtHistory, "id" | "happened_on" | "doc_no" | "description" | "sort_order" | "created_at" | "updated_at">,
+        Partial<BillingDebtHistory>
       >;
       billing_period_presets: Table<
         BillingPeriodPreset,

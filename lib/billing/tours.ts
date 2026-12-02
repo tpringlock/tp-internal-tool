@@ -557,6 +557,15 @@ export const PAGE_TOURS: Tour[] = [
           "Advances paid by the customer. Shown only on the first line of the debt reconciliation sheet; not deducted from the balance.",
         ),
       },
+      {
+        id: "debt-history",
+        target: "hstt-debt-history",
+        title: tx("Lịch sử công nợ trước khi dùng web", "Debt before the app"),
+        body: tx(
+          "Từng hóa đơn và từng lần thanh toán của các tháng làm tay (đến hết tháng nợ ban đầu). Biên bản xác nhận công nợ in từng dòng này thay cho dòng tổng. Dán được từ biên bản làm tay (Ngày tháng | Nội dung | Số tiền). Chỉ lưu được khi tổng hóa đơn trừ tổng thanh toán đúng bằng nợ ban đầu.",
+          "Each invoice and payment of the months kept by hand (up to the opening-debt month). The debt confirmation prints these lines instead of one total. Rows can be pasted from the hand-made statement (Date | Text | Amount). Saved only when invoices minus payments equal the opening debt exactly.",
+        ),
+      },
     ],
   },
   {
@@ -583,13 +592,22 @@ export const PAGE_TOURS: Tour[] = [
         ),
       },
       {
+        id: "debt-flow",
+        target: "calc-debt-flow",
+        title: tx("Loại biên bản công nợ", "Debt statement"),
+        body: tx(
+          "Mặc định là Biên bản xác nhận công nợ. Khách nào vẫn dùng Biên bản đối chiếu công nợ thì chọn ở đây: dữ liệu kỳ và file HSTT đổi theo.",
+          "The debt confirmation is the default. For a customer still on the debt reconciliation, switch here: the period data and the HSTT file follow.",
+        ),
+      },
+      {
         id: "period-inputs",
         target: "calc-period-inputs",
         access: "edit",
         title: tx("Dữ liệu kỳ", "Period data"),
         body: tx(
-          "Nhập vận chuyển, giảm trừ, số đã thanh toán và nợ đầu kỳ (nếu cần ghi đè), rồi bấm Lưu. Kỳ đã xác nhận thì bị khóa.",
-          "Enter transport, deductions, the amount paid and, if needed, an opening balance override, then save. A confirmed period is locked.",
+          "Nhập vận chuyển, giảm trừ, số và ngày hóa đơn, từng lần Bên A thanh toán (ngày, nội dung, số tiền) và công nợ chuyển sang (nếu cần ghi đè), rồi bấm Lưu. Kỳ đã xác nhận thì bị khóa.",
+          "Enter transport, deductions, the invoice number and date, each payment of Party A (date, text, amount) and, if needed, the debt brought forward, then save. A confirmed period is locked.",
         ),
       },
       {
@@ -600,6 +618,15 @@ export const PAGE_TOURS: Tour[] = [
         body: tx(
           "Dữ liệu kỳ do kế toán nhập; bạn chỉ xem.",
           "Period data is entered by the accountants; you can only view it.",
+        ),
+      },
+      {
+        id: "xncn-preview",
+        target: "calc-xncn-preview",
+        title: tx("Xem trước biên bản", "Statement preview"),
+        body: tx(
+          "Biên bản xác nhận công nợ đúng như sẽ in: đặt cọc, phát sinh tăng (công nợ chuyển sang + tiền thuê từng kỳ), phát sinh giảm (từng lần thanh toán), công nợ còn lại.",
+          "The debt confirmation as it will print: deposits, increases (debt brought forward + rent of each period), decreases (each payment), remaining debt.",
         ),
       },
       {

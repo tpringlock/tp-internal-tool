@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { AlertTriangle, CheckCircle2, Download, FileCheck2, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Trash2, Undo2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireBillingViewer } from "@/lib/auth/dal";
 import { canEditBilling } from "@/lib/auth/roles";
@@ -24,20 +24,29 @@ import { ActionButton } from "../../action-button";
 import { StatusBadge } from "../../status-badge";
 import { ScopeNotice } from "../../scope-notice";
 import { loadHsttContext } from "@/lib/billing/hstt-server";
-import { contractTemplate } from "@/lib/billing/hstt-templates-server";
+import { availableDebtForms, contractTemplate } from "@/lib/billing/hstt-templates-server";
 import { missingMessage, periodEditBlock } from "@/lib/billing/hstt-data";
 import { hsttFileName } from "@/lib/billing/hstt-text";
+import { DEFAULT_DEBT_FORM, parseDebtForm } from "@/lib/billing/hstt-placeholders";
+import { toLedgerPayments } from "@/lib/billing/hstt-server";
 import { PeriodInputsForm } from "./period-inputs-form";
+import { XncnPeriodForm } from "./xncn-period-form";
+import { DebtFlowMenu } from "./debt-flow-menu";
+import { HsttDownload } from "./hstt-download";
 import { RentItemCards, RentSummaryTable } from "../../rent-result-tables";
 
 export default async function CalculationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ bien_ban?: string | string[] }>;
 }) {
   const user = await requireBillingViewer();
   const canEdit = canEditBilling(user.profile.role);
   const { id } = await params;
+  // HSTT flow: Biên bản xác nhận công nợ unless the header switched to đối chiếu.
+  const debtForm = parseDebtForm((await searchParams).bien_ban) ?? DEFAULT_DEBT_FORM;
   const t = await getTranslations("Billing");
   const th = await getTranslations("Hstt");
   const supabase = await createClient();
@@ -82,6 +91,8 @@ export default async function CalculationPage({
   const hstt = calc.period_month ? await loadHsttContext(supabase, calc.id) : null;
   const hsttTemplate = hstt ? await contractTemplate(supabase, calc.contract_id) : null;
   const tt = await getTranslations("HsttTemplates");
+  const savedOverride = hstt?.periodInput?.opening_debt_override;
+  const override = savedOverride === null || savedOverride === undefined ? null : Number(savedOverride);
   const block = hstt
     ? periodEditBlock({
         canEdit,
@@ -124,6 +135,11 @@ export default async function CalculationPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {hstt && (
+            <span data-tour="calc-debt-flow">
+              <DebtFlowMenu calcId={calc.id} current={debtForm} />
+            </span>
+          )}
           <DownloadLink
             href={`/api/billing/calculations/${calc.id}/xlsx`}
             className="h-8 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 hover:border-primary hover:bg-primary hover:text-white"
@@ -226,26 +242,48 @@ export default async function CalculationPage({
 
       {hstt && calc.period_month && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <PeriodInputsForm
-            key={hstt.periodInput?.updated_at ?? "new"}
-            calcId={calc.id}
-            month={calc.period_month}
-            block={block}
-            isAdmin={isAdmin}
-            equipment={result.totalAmount}
-            vatPercent={hstt.vatPercent}
-            advancesTotal={hstt.advances.reduce((sum, a) => sum + a.amount, 0)}
-            transport={hstt.transport}
-            deductions={hstt.deductions.map((d) => ({ label: d.label, amount: d.amount }))}
-            paid={hstt.periodInput ? Number(hstt.periodInput.paid_in_period) : 0}
-            override={
-              hstt.periodInput?.opening_debt_override === null || hstt.periodInput?.opening_debt_override === undefined
-                ? null
-                : Number(hstt.periodInput.opening_debt_override)
-            }
-            note={hstt.periodInput?.note ?? ""}
-            chainOpening={hstt.chainOpening}
-          />
+          {debtForm === "xncn" ? (
+            <XncnPeriodForm
+              key={`xncn-${hstt.periodInput?.updated_at ?? "new"}`}
+              calcId={calc.id}
+              month={calc.period_month}
+              periodTo={calc.period_to}
+              block={block}
+              isAdmin={isAdmin}
+              equipment={result.totalAmount}
+              vatPercent={hstt.vatPercent}
+              customerShort={hstt.customer?.ten_rut_gon ?? ""}
+              advances={hstt.advances.map((a) => ({ date: a.paid_on, amount: a.amount }))}
+              transport={hstt.transport}
+              deductions={hstt.deductions.map((d) => ({ label: d.label, amount: d.amount }))}
+              invoiceNo={hstt.periodInput?.invoice_no ?? ""}
+              invoiceDate={hstt.periodInput?.invoice_date ?? null}
+              payments={toLedgerPayments(hstt.payments)}
+              paid={hstt.periodInput ? Number(hstt.periodInput.paid_in_period) : 0}
+              override={override}
+              note={hstt.periodInput?.note ?? ""}
+              chainOpening={hstt.chainOpening}
+              chainHistory={hstt.chainHistory}
+            />
+          ) : (
+            <PeriodInputsForm
+              key={`dccn-${hstt.periodInput?.updated_at ?? "new"}`}
+              calcId={calc.id}
+              month={calc.period_month}
+              block={block}
+              isAdmin={isAdmin}
+              equipment={result.totalAmount}
+              vatPercent={hstt.vatPercent}
+              advancesTotal={hstt.advances.reduce((sum, a) => sum + a.amount, 0)}
+              transport={hstt.transport}
+              deductions={hstt.deductions.map((d) => ({ label: d.label, amount: d.amount }))}
+              paid={hstt.periodInput ? Number(hstt.periodInput.paid_in_period) : 0}
+              paidFromRows={hstt.payments.length > 0}
+              override={override}
+              note={hstt.periodInput?.note ?? ""}
+              chainOpening={hstt.chainOpening}
+            />
+          )}
           <Card className="h-fit" data-tour="calc-hstt">
             <CardHeader>
               <CardTitle>{th("hsttTitle")}</CardTitle>
@@ -253,13 +291,19 @@ export default async function CalculationPage({
             <CardBody className="space-y-3 text-sm">
               {hstt.missing.length === 0 ? (
                 <>
-                  <DownloadLink
-                    href={`/api/billing/calculations/${calc.id}/hstt`}
-                    className="h-10 justify-center rounded-lg bg-primary px-4 font-medium text-white hover:bg-primary-hover"
-                  >
-                    <FileCheck2 className="h-4 w-4" aria-hidden />
-                    {th("downloadHstt")}
-                  </DownloadLink>
+                  <HsttDownload
+                    calcId={calc.id}
+                    form={debtForm}
+                    available={availableDebtForms(hsttTemplate)}
+                    blocked={
+                      debtForm === "xncn" && hstt.debtHistoryMismatch
+                        ? th("debtHistory.mismatchExport", {
+                            total: formatNumber(hstt.debtHistoryMismatch.total),
+                            expected: formatNumber(hstt.debtHistoryMismatch.expected),
+                          })
+                        : null
+                    }
+                  />
                   <p className="break-words text-xs text-slate-500">
                     {hsttFileName(calc.period_month, hstt.customer?.ten_rut_gon || hstt.customer?.ten_in_hoa || "")}
                     <span className="block">

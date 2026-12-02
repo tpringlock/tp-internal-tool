@@ -27,6 +27,21 @@ export function parseMoney(text: string): number | null {
   return /^-?\d+$/.test(s) ? Number(s) : Number.NaN;
 }
 
+/**
+ * paid_in_period to save. XNCN flow sends the payment rows: their sum. ĐCCN
+ * flow sends one total, but a period that already has rows keeps their sum
+ * (rows are only edited in the XNCN flow).
+ */
+export function periodPaid(p: {
+  sent: number;
+  rows: readonly { amount: number }[] | undefined;
+  savedRows: readonly { amount: number }[];
+}): number {
+  const sum = (rs: readonly { amount: number }[]) => rs.reduce((s, r) => s + r.amount, 0);
+  if (p.rows) return sum(p.rows);
+  return p.savedRows.length ? sum(p.savedRows) : p.sent;
+}
+
 export type PeriodEditBlock = "viewer" | "notMonth" | "demo" | "voided" | "locked";
 
 /**

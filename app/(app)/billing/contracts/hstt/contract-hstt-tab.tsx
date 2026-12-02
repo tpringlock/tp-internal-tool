@@ -7,24 +7,31 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ContractHsttForm } from "./contract-hstt-form";
 import { TransportPricesEditor } from "./transport-prices-editor";
 import { AdvancesEditor } from "./advances-editor";
+import { DebtHistoryEditor } from "./debt-history-editor";
 import { ContractTemplateForm } from "./contract-template-form";
 
 /**
  * "HSTT" tab of a contract (0038): Bên A + contract fields, transport price
- * list, advances, and the HSTT template (0041). The page guard already ran (requireBillingViewer); every
+ * list, advances, the debt kept by hand before the app (0047) and the HSTT template (0041). The page guard already ran (requireBillingViewer); every
  * form is disabled for "Chỉ xem" and the actions refuse them anyway.
  */
 export async function ContractHsttTab({ contract, canEdit }: { contract: BillingContract; canEdit: boolean }) {
   const t = await getTranslations("Hstt");
   const tt = await getTranslations("HsttTemplates");
   const supabase = await createClient();
-  const [{ data: hstt }, { data: customers }, { data: company }, { data: prices }, { data: advances }] =
+  const [{ data: hstt }, { data: customers }, { data: company }, { data: prices }, { data: advances }, { data: history }] =
     await Promise.all([
       supabase.from("billing_contract_hstt").select("*").eq("contract_id", contract.id).maybeSingle(),
       supabase.from("billing_customers").select("id, ten_in_hoa, ten_thuong").order("ten_in_hoa"),
       supabase.from("company_profile").select("ten_thuong").eq("id", 1).maybeSingle(),
       supabase.from("billing_transport_prices").select("*").eq("contract_id", contract.id).order("sort_order"),
       supabase.from("billing_contract_advances").select("*").eq("contract_id", contract.id).order("sort_order"),
+      supabase
+        .from("billing_debt_history")
+        .select("*")
+        .eq("contract_id", contract.id)
+        .order("kind")
+        .order("sort_order"),
     ]);
   const [current, { data: templates }] = await Promise.all([
     contractTemplate(supabase, contract.id),
@@ -110,6 +117,29 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
           </CardBody>
         </Card>
       </div>
+
+      <Card data-tour="hstt-debt-history">
+        <CardHeader>
+          <CardTitle>{t("debtHistory.title")}</CardTitle>
+          <p className="mt-1 text-sm text-slate-500">{t("debtHistory.subtitle")}</p>
+        </CardHeader>
+        <CardBody>
+          <DebtHistoryEditor
+            key={`${stamp(history)}#${hstt?.opening_debt ?? ""}#${hstt?.opening_debt_month ?? ""}`}
+            contractId={contract.id}
+            rows={(history ?? []).map((h) => ({
+              kind: h.kind,
+              happened_on: h.happened_on,
+              doc_no: h.doc_no,
+              description: h.description,
+              amount: Number(h.amount),
+            }))}
+            openingDebt={hstt?.opening_debt === null || hstt?.opening_debt === undefined ? null : Number(hstt.opening_debt)}
+            openingMonth={hstt?.opening_debt_month ?? null}
+            readOnly={!canEdit}
+          />
+        </CardBody>
+      </Card>
     </div>
   );
 }

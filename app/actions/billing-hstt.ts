@@ -9,6 +9,7 @@ import { requireBillingUser } from "@/lib/auth/dal";
 import { logActivity } from "@/lib/activity";
 import {
   advancesSchema,
+  debtHistorySchema,
   billingCustomerSchema,
   companyProfileSchema,
   contractHsttSchema,
@@ -16,7 +17,9 @@ import {
   translateFieldErrors,
   transportPricesSchema,
 } from "@/lib/validation";
-import { periodEditBlock } from "@/lib/billing/hstt-data";
+import { periodEditBlock, periodPaid } from "@/lib/billing/hstt-data";
+import { debtHistoryTotal } from "@/lib/billing/hstt-ledger";
+import { formatNumber } from "@/lib/format";
 import type { FormState } from "@/app/actions/auth";
 import { userError } from "@/lib/errors/user-error-server";
 
@@ -299,13 +302,77 @@ export async function saveAdvances(_prev: FormState, formData: FormData): Promis
   return { success: t("advancesSaved") };
 }
 
+/**
+ * Replace the debt kept by hand before the app (0047): every invoice and
+ * payment up to opening_debt_month. Refused unless Σ invoices - Σ payments is
+ * exactly the contract's opening debt, so the debt chain and every confirmed
+ * period keep their numbers; an empty list goes back to the one-line total.
+ */
+export async function saveDebtHistory(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireBillingUser();
+  const t = await getTranslations("Hstt");
+  const contractId = String(formData.get("contract_id") ?? "");
+  const parsed = debtHistorySchema.safeParse(parseJson(formData, "payload"));
+  if (!parsed.success) return listError(parsed.error);
+  const { items } = parsed.data;
+
+  const supabase = await createClient();
+  const { data: hstt, error: readError } = await supabase
+    .from("billing_contract_hstt")
+    .select("opening_debt, opening_debt_month")
+    .eq("contract_id", contractId)
+    .maybeSingle();
+  if (readError) return { error: await userError(readError) };
+  const total = debtHistoryTotal(items);
+  if (items.length > 0) {
+    if (!hstt || hstt.opening_debt === null || !hstt.opening_debt_month) return { error: t("debtHistory.noOpening") };
+    if (total !== Number(hstt.opening_debt)) {
+      return {
+        error: t("debtHistory.mismatch", {
+          total: formatNumber(total),
+          expected: formatNumber(Number(hstt.opening_debt)),
+        }),
+      };
+    }
+  }
+
+  const { error: delError } = await supabase
+    .from("billing_debt_history")
+    .delete()
+    .eq("contract_id", contractId)
+    .select("id");
+  if (delError) return { error: await userError(delError) };
+  if (items.length > 0) {
+    const order = { invoice: 0, payment: 0 };
+    const rows = items.map((r) => ({ ...r, contract_id: contractId, sort_order: ++order[r.kind] }));
+    const { error } = await supabase.from("billing_debt_history").insert(rows);
+    if (error) return { error: await userError(error) };
+  }
+
+  await logActivity(supabase, {
+    action: "billing.debt_history_saved",
+    entityType: "billing_contract",
+    entityId: contractId,
+    metadata: {
+      invoices: items.filter((r) => r.kind === "invoice").length,
+      payments: items.filter((r) => r.kind === "payment").length,
+      total,
+    },
+  });
+  revalidateBilling();
+  return { success: t("debtHistory.saved") };
+}
+
 // ---------------------------------------------------------------------------
 // Period inputs (on a billing-month calculation)
 // ---------------------------------------------------------------------------
 
 /**
  * Save the transport trips, after-VAT deductions, payment and (optional)
- * typed opening debt of a calculation's period. Refused once any calculation
+ * typed opening debt of a calculation's period. XNCN flow: also the invoice
+ * and each payment row, paid_in_period = their sum. ĐCCN flow (no `payments`
+ * in the payload): saved rows and invoice are kept, and when the period has
+ * rows their sum stays the payment. Refused once any calculation
  * of the period is confirmed (periodEditBlock): void the confirmation first.
  */
 export async function savePeriodInputs(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -346,6 +413,21 @@ export async function savePeriodInputs(_prev: FormState, formData: FormData): Pr
   const priceOf = new Map((prices ?? []).map((p) => [p.id, Number(p.unit_price)]));
   if (input.transport.some((r) => !priceOf.has(r.transport_price_id))) return { error: t("errUnknownVehicle") };
 
+  let savedRows: { amount: number }[] = [];
+  if (!input.payments) {
+    const { data: existing } = await supabase
+      .from("billing_period_inputs")
+      .select("id")
+      .eq("contract_id", calc.contract_id)
+      .eq("period_from", calc.period_from)
+      .maybeSingle();
+    if (existing) {
+      const { data: rows } = await supabase.from("billing_period_payments").select("amount").eq("period_input_id", existing.id);
+      savedRows = (rows ?? []).map((r) => ({ amount: Number(r.amount) }));
+    }
+  }
+  const paid = periodPaid({ sent: input.paid_in_period, rows: input.payments, savedRows });
+
   const { data: saved, error } = await supabase
     .from("billing_period_inputs")
     .upsert(
@@ -353,9 +435,10 @@ export async function savePeriodInputs(_prev: FormState, formData: FormData): Pr
         contract_id: calc.contract_id,
         period_from: calc.period_from,
         period_to: calc.period_to,
-        paid_in_period: input.paid_in_period,
+        paid_in_period: paid,
         opening_debt_override: input.opening_debt_override,
         note: input.note,
+        ...(input.payments ? { invoice_no: input.invoice_no ?? "", invoice_date: input.invoice_date } : {}),
         updated_by: user.id,
       },
       { onConflict: "contract_id,period_from" },
@@ -398,13 +481,32 @@ export async function savePeriodInputs(_prev: FormState, formData: FormData): Pr
     if (insD) return { error: await userError(insD) };
   }
 
+  if (input.payments) {
+    const { error: delP } = await supabase.from("billing_period_payments").delete().eq("period_input_id", saved.id);
+    if (delP) return { error: await userError(delP) };
+    if (input.payments.length) {
+      const { error: insP } = await supabase.from("billing_period_payments").insert(
+        input.payments.map((r, i) => ({
+          period_input_id: saved.id,
+          paid_on: r.paid_on,
+          description: r.description,
+          amount: r.amount,
+          sort_order: i + 1,
+        })),
+      );
+      if (insP) return { error: await userError(insP) };
+    }
+  }
+
   await logActivity(supabase, {
     action: "billing.period_inputs_saved",
     entityType: "billing_calculation",
     entityId: calc.id,
     metadata: {
       month: calc.period_month,
-      paid: input.paid_in_period,
+      paid,
+      payments: input.payments?.length ?? null,
+      invoice_no: input.payments ? (input.invoice_no ?? "") : undefined,
       opening_override: input.opening_debt_override,
       transport: transport.length,
       deductions: input.deductions.length,

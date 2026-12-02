@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { HsttInput } from "./hstt-export";
+import { DEBT_FORMS, type DebtForm } from "./hstt-placeholders";
 import sample from "./__fixtures__/hstt-t09-2026-vietpanel.json";
 
 /** Private bucket of the customer templates (0041). */
@@ -42,6 +43,19 @@ export interface ContractTemplate {
   version: number;
   storagePath: string;
   sha256: string;
+  /** Debt statements (ĐCCN / XNCN) the version holds, from its check report. */
+  debtForms: DebtForm[];
+}
+
+/** Debt statements a template offers at download; the standard one has both. */
+export function availableDebtForms(template: ContractTemplate | null): DebtForm[] {
+  return template ? template.debtForms : [...DEBT_FORMS];
+}
+
+function reportDebtForms(report: unknown): DebtForm[] {
+  const sheets = (report as { sheets?: { role?: unknown }[] } | null)?.sheets ?? [];
+  const roles = new Set(sheets.map((s) => s.role));
+  return DEBT_FORMS.filter((f) => roles.has(f));
 }
 
 /** Read through RLS (callers are guarded). */
@@ -56,7 +70,7 @@ export async function contractTemplate(supabase: Supabase, contractId: string): 
     supabase.from("billing_hstt_templates").select("id, name, status").eq("id", link.template_id).maybeSingle(),
     supabase
       .from("billing_hstt_template_versions")
-      .select("id, version, storage_path, sha256")
+      .select("id, version, storage_path, sha256, report")
       .eq("template_id", link.template_id)
       .order("version", { ascending: false })
       .limit(1)
@@ -71,6 +85,7 @@ export async function contractTemplate(supabase: Supabase, contractId: string): 
     version: ver.version,
     storagePath: ver.storage_path,
     sha256: ver.sha256,
+    debtForms: reportDebtForms(ver.report),
   };
 }
 

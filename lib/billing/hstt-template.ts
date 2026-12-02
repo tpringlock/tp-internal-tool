@@ -339,6 +339,14 @@ export async function validateTemplate(input: Buffer | ArrayBuffer | Uint8Array)
 
 export const GUIDE_SHEET_NAME = "HUONG_DAN";
 
+const ROLE_SHORT: Record<SheetRole, string> = {
+  dntt: "ĐNTT",
+  dccn: "Đối chiếu công nợ",
+  xncn: "Xác nhận công nợ",
+  "gia-tri": "Giá trị",
+  "khoi-luong": "Khối lượng",
+};
+
 /**
  * The standard template prepared for editing: column Z (roles + row markers)
  * visible on the role sheets, plus a HUONG_DAN sheet (role "huong-dan", left
@@ -384,10 +392,10 @@ export async function buildEditableTemplate(standard: Buffer | ArrayBuffer | Uin
   line([`${ROLE_PREFIX}${GUIDE_ROLE}`, "Sheet hướng dẫn, bị bỏ khi xuất file"]);
   line(["(trống)", "Sheet giữ nguyên, không điền dữ liệu"]);
   r++;
-  line(["2. DẤU DÒNG (cột Z, biểu Giá trị và Khối lượng; các dòng phải liền nhau, đúng thứ tự)"], bold);
+  line(["2. DẤU DÒNG (cột Z, biểu Giá trị, Khối lượng và Xác nhận công nợ; các dòng phải liền nhau, đúng thứ tự)"], bold);
   line(["Dấu", "Biểu", "Ý nghĩa"], bold);
   for (const [key, meaning] of Object.entries(MARKERS) as [MarkerKey, string][]) {
-    const where = SHEET_ROLES.filter((role) => ROLE_MARKERS[role].includes(key)).map((role) => (role === "gia-tri" ? "Giá trị" : "Khối lượng"));
+    const where = SHEET_ROLES.filter((role) => ROLE_MARKERS[role].includes(key)).map((role) => ROLE_SHORT[role]);
     line([key, where.length ? where.join(", ") : "Giá trị (không bắt buộc)", meaning]);
   }
   r++;
