@@ -2,6 +2,8 @@
   "Common": {
     "title": "Internal Ringlock TP",
     "description": "Công cụ nội bộ và quản lý tài liệu",
+    "devTitle": "[THỬ NGHIỆM] {title}",
+    "devBanner": "MÔI TRƯỜNG THỬ NGHIỆM – dữ liệu không có thật, được phép thử thoải mái",
     "dismiss": "Đóng",
     "language": "Ngôn ngữ",
     "tagline": "Công cụ nội bộ",

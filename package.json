@@ -10,6 +10,8 @@
     "test": "vitest run",
     "seed:gia-dinh": "tsx scripts/seed-gia-dinh.mts",
     "seed:gia-dinh:xoa": "tsx scripts/seed-gia-dinh.mts --xoa",
+    "dev-db:migrate": "tsx scripts/dev/setup-db.mts",
+    "dev-db:seed": "tsx scripts/dev/seed-dev.mts",
     "billing:fingerprint": "node --env-file=.env.local scripts/billing-fingerprint.cjs"
   },
   "dependencies": {

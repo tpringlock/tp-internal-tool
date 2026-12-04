@@ -57,7 +57,7 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 - `misa_*`: cache dữ liệu từ MISA AMIS (read-only), xem `docs/misa-integration.md`.
 - Billing: `billing_contracts` (1 hợp đồng = 1 kho MISA) → `billing_price_lines` (0036: 1 dòng = 1 mã VT; `ten_vt`/`dvt` theo MISA, `print_name`/`print_dvt` ghi đè khi in HSTT, đơn giá 0 = không tính tiền; gộp thành `ContractConfig` bằng `lib/billing/price-lines.ts`), `billing_price_imports` (nhật ký nhập Excel), `billing_excluded_ranges`, `billing_misa_uploads` (file ở bucket private `billing`) + `billing_misa_month_files` (0035: file theo tháng, phiên bản, 1 bản đang dùng/tháng), `billing_rent_calculations` (nháp → xác nhận → hủy; `total_amount numeric(20,4)`). `billing_contract_items` / `billing_excluded_codes` đã **khóa ghi** từ 0037, chỉ giữ để quay lại. RLS: đọc `private.is_billing_viewer()`, ghi `private.is_billing_user()`.
 - HSTT (0038): `company_profile` (Bên B, 1 dòng id=1, chỉ admin sửa), `billing_customers` (Bên A), `billing_contract_hstt` (1:1 hợp đồng: Bên A, loại/ngày ký, dự án, câu Căn cứ, VAT, `opening_debt` + `opening_debt_month`), `billing_transport_prices`, `billing_contract_advances`, `billing_period_inputs` + `billing_period_transport` + `billing_period_deductions` (dữ liệu kỳ theo hợp đồng + `period_from`). Tiền là `bigint` (VND nguyên).
-- **Dữ liệu giả định** (`is_demo = true`, tên "[GIẢ ĐỊNH] ", đơn giá Excel, chỉ để đối chiếu): ẩn trừ khi bật công tắc, không bao giờ xác nhận được. Seed/xóa: `npm run seed:gia-dinh -- --project=<ref>` / `npm run seed:gia-dinh:xoa -- --project=<ref>`. Kiểm tra hợp đồng thật trước/sau: `supabase/revert/check-real-contracts.sql`.
+- **Dữ liệu giả định** (`is_demo = true`, tên "[GIẢ ĐỊNH] ", đơn giá Excel, chỉ để đối chiếu): ẩn trừ khi bật công tắc, không bao giờ xác nhận được. Seed/xóa: `npm run seed:gia-dinh -- --project=<ref>` / `npm run seed:gia-dinh:xoa -- --project=<ref>` (trên project thật phải thêm `--production`). Kiểm tra hợp đồng thật trước/sau: `supabase/revert/check-real-contracts.sql`.
 
 ## Quy tắc bắt buộc
 
@@ -70,7 +70,8 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 - Khi thêm bảng mới: viết migration mới kèm RLS (bật RLS + policy dùng `private.is_admin()`, `private.is_content_manager()`, `private.is_project_member()`).
 - **Không bao giờ sửa migration đã có**. Luôn tạo file mới với số tiếp theo.
 - Không đọc, in ra hay commit `.env*` (trừ `.env.example`).
-- ⚠ `.env.local` đang trỏ tới **PRODUCTION** (`surnokungqebqzzlyrsz`), không có database dev riêng. `npm run dev`, script seed và `supabase db query --linked` đều chạm dữ liệu thật: hỏi trước khi ghi.
+- ⚠ `.env.local` đang trỏ tới **PRODUCTION** (`surnokungqebqzzlyrsz`). `npm run dev`, script seed và `supabase db query --linked` đều chạm dữ liệu thật: hỏi trước khi ghi.
+- Môi trường thử nghiệm (E0, `docs/moi-truong-dev.md`): DB dev riêng + `dev-internal.ringlocktp.vn` (nhánh `dev`, Vercel Preview). Khóa dev nằm trong `.env.dev` (chỉ `npm run dev-db:migrate` / `dev-db:seed` đọc, cả hai từ chối project thật). Quy trình: nhánh tính năng → PR vào `dev` → thử trên dev-internal → PR `dev` → `main`. Dữ liệu dev là tài khoản/dữ liệu TEST và file MISA giả (`lib/billing/fake-misa.ts`); không copy dữ liệu thật sang dev. Script ghi chạy được trên DB thật (`seed:gia-dinh`, `import-clients.mjs`) cần cờ `--production` (`lib/dev/target.ts`).
 - `supabase/revert/0032_billing_demo_and_decimal.revert.sql` chỉ để dự phòng. Dọn dữ liệu giả định thì chỉ dùng `seed:gia-dinh:xoa`, **không** chạy file revert (code cần schema 0032).
 
 ### Server actions
@@ -115,13 +116,13 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 
 ## Billing – quy tắc bắt buộc
 
-- ⚠ `.env.local` trỏ tới **PRODUCTION** (`surnokungqebqzzlyrsz`). Không có môi trường dev. `npm run dev`, mọi script và `supabase db query --linked` đều chạm dữ liệu thật: **mọi lệnh ghi lên DB phải hỏi trước** (đọc thì được).
+- ⚠ `.env.local` trỏ tới **PRODUCTION** (`surnokungqebqzzlyrsz`). DB dev chỉ dùng qua `.env.dev` / dev-internal (`docs/moi-truong-dev.md`). `npm run dev`, mọi script và `supabase db query --linked` đều chạm dữ liệu thật: **mọi lệnh ghi lên DB phải hỏi trước** (đọc thì được).
 - Migration:
   - gửi SQL cho chủ dự án duyệt trước;
   - backup (`supabase/revert/backup-billing.sql`, `backup-billing-gd1.sql`, `backup-billing-hstt.sql` (HSTT 0038 + mẫu kỳ 0040, có dữ liệu thật Bên A/B, dữ liệu kỳ)) và `check-real-contracts.sql` (so MD5) **trước và sau** khi apply. Cả 3 file backup chỉ đọc; output để ở `C:\Users\Admin\tp-backups\`, không để trong repo;
   - `npx supabase db push` do chủ dự án tự chạy; `--dry-run` phải chỉ liệt kê đúng file mới.
 - Không sửa 4 file lõi: `lib/billing/engine.ts`, `misa-parser.ts`, `dates.ts`, `merge-ledgers.ts`.
-- Không chạy `supabase/revert/0032_billing_demo_and_decimal.revert.sql`. Dọn dữ liệu giả định chỉ bằng `npm run seed:gia-dinh:xoa -- --project=surnokungqebqzzlyrsz`.
+- Không chạy `supabase/revert/0032_billing_demo_and_decimal.revert.sql`. Dọn dữ liệu giả định chỉ bằng `npm run seed:gia-dinh:xoa -- --project=surnokungqebqzzlyrsz --production`.
 - Không sửa giá hợp đồng Việt Panel thật (`vietpanel-senci`, kho `VIETPANEL-01`). Số chuẩn: kỳ 08/2026 (26/07→25/08) = **806.342.923đ** (tiền thiết bị); HSTT kỳ 09/2026 sau thuế = **800.796.900đ** (thiết bị 656.478.611, khớp bản làm tay). Sau mọi thay đổi đụng giá/tính tiền: `npx tsx scripts/billing-verify-recalc.mts --project=surnokungqebqzzlyrsz` phải ra **0 khác biệt**.
 - Không tự `git push`. Dữ liệu tạo khi test đặt tiền tố **"TEST"** và liệt kê lại để xóa.
 - **Mốc `check-real-contracts.sql`** (từ 06/10/2026, sau test E2E): `real_contracts` = 2, `contracts_md5` = `937f28396bac47aa6d8715855e811448`, `items_md5` = `847f33c34875e21e4b8e41b2e8839264`, `excluded_md5` = `9b5309eb401e895b097cd9b983e6ffff`, `real_calculations` = 22 (02/12/2026, trước/sau 0046; từ 18 lên 22 là 4 bản nháp Việt Panel tạo 25/11 và 02/12: `41dcf9bd`, `69317a61`, `decf1980`, `6dcba898`; số này tăng khi kế toán lưu bản tính mới, md5 thì không được đổi). Trước/sau mỗi migration phải ra đúng mốc này (trừ khi chủ dự án chủ động sửa hợp đồng thật). Riêng hàng Việt Panel vẫn có md5 = `0390eeadc39371b91175ee1d91438e5a` (mốc cũ 03/10, khi chỉ có 1 hợp đồng).
