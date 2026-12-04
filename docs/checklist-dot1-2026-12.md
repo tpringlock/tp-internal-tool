@@ -1,0 +1,223 @@
+# Checklist đợt 1 (tháng 12/2026)
+
+Kế hoạch đầy đủ: [ke-hoach-feedback-tp-2026-12.md](ke-hoach-feedback-tp-2026-12.md). Đánh dấu `[x]` khi xong.
+
+Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết định của anh. Không ghi gì = em làm.
+
+## Quy tắc chung cho mọi mục
+
+- Nhánh mới tách từ `origin/main`.
+- Mọi server action có guard ở dòng đầu, validate bằng zod, ghi log.
+- Text giao diện thêm vào cả `messages/vi.json` và `messages/en.json`.
+- Logic thuần mới đều có test vitest.
+- Migration: viết SQL kèm file revert, để ở `supabase/drafts/` → **(anh)** duyệt → chạy trên DB dev → test → **(anh)** apply lên production.
+- Không sửa `engine.ts`, `dates.ts`, `merge-ledgers.ts`. Riêng `misa-parser.ts` chỉ được sửa ở A7.
+- Trước khi báo xong một bản: `npx tsc --noEmit`, `npm run lint` (không thêm lỗi mới), `npm test`, `npm run build`.
+
+---
+
+## Bản 1: B1, E0, A7 + A2, A3, A4
+
+### B1. File mẫu danh mục
+
+- [x] Script `scripts/make-partner-template.mts` sinh `docs/mau-danh-muc-doi-tac.xlsx`.
+- [x] Sheet **Khách hàng**: Mã KH*, Tên in hoa*, Tên thường, Tên rút gọn, MST, Địa chỉ, Điện thoại, Email, Số TK, Ngân hàng, Người đại diện, Chức vụ, Người liên hệ, SĐT người liên hệ, Mã trên MISA, Ghi chú.
+- [x] Sheet **Công trình**: Mã KH* (chọn từ sheet Khách hàng), Mã công trình*, Tên công trình*, Địa chỉ, Mã kho MISA, Số hợp đồng, Ngày ký, Ngày bắt đầu thuê, Ngày đầu kỳ tính tiền, Tính ngày giao, Tính ngày trả, Trạng thái, Ghi chú.
+- [x] Sheet **Nhà cung cấp**: các cột như sheet Khách hàng, thêm 3 cột Có/Không: Cho TP thuê, Thuê của TP, Mua bán.
+- [x] Sheet **Hướng dẫn**. Ô bắt buộc tô màu; ô chọn từ danh sách có dropdown.
+- [x] Test: file sinh ra đúng tên sheet và đúng cột.
+- [x] Gửi file cho anh.
+- [ ] **(anh)** Chuyển team điền.
+
+### E0. Database dev + dev-internal.ringlocktp.vn
+
+- [ ] **(anh)** Tạo Supabase project dev. Trong Auth, đặt Site URL và Redirect URL là `https://dev-internal.ringlocktp.vn`.
+- [ ] **(anh)** DNS: thêm CNAME `dev-internal` trỏ về Vercel.
+- [ ] **(anh)** Vercel:
+  - thêm domain và gán cho nhánh `dev`;
+  - biến môi trường Preview trỏ DB dev;
+  - không đặt khóa MISA cho Preview.
+- [ ] Tạo nhánh `dev` từ `main`, đẩy lên.
+- [ ] Script dựng DB dev:
+  - chạy toàn bộ migration theo thứ tự;
+  - **từ chối chạy nếu trỏ vào project thật**.
+- [ ] Seed dữ liệu "TEST": tài khoản mỗi vai trò, đối tác, công trình, hợp đồng, đơn giá, tài liệu.
+- [ ] Script sinh **file MISA giả** (13 và 16 cột). Test: parser đọc được, tính ra số mong đợi.
+- [ ] Đánh dấu trang dev (bật bằng biến môi trường):
+  - dải băng "MÔI TRƯỜNG THỬ NGHIỆM – dữ liệu không có thật";
+  - favicon khác màu;
+  - `noindex`.
+- [ ] `seed-gia-dinh`, `import-clients` và các script ghi khác từ chối chạy trên project thật nếu không có cờ xác nhận.
+- [ ] Viết `docs/moi-truong-dev.md`: file env trên máy anh, dựng lại DB dev, luồng `dev` → `main`, cấp tài khoản test cho kế toán.
+- [ ] Kiểm tra trang dev:
+  - mở được dev-internal;
+  - đăng nhập bằng tài khoản TEST;
+  - xem Vercel có chặn người ngoài không. Nếu có, báo anh cách mở cho kế toán.
+- [ ] Cập nhật `CLAUDE.md`: bỏ cảnh báo "không có DB dev", thêm luồng `dev` → `main`. Chuyển dòng tương ứng ra khỏi "Để sau" trong `UX_AUDIT.md`.
+
+### A7. Tính theo ngày chứng từ
+
+- [ ] `misa-parser.ts`: đọc cột "Ngày chứng từ" vào `docDate`. File thiếu cột này thì dùng ngày hạch toán và ghi 1 cảnh báo.
+- [ ] `types.ts`: thêm `docDate` vào `LedgerMovement`.
+- [ ] `lib/billing/ledger-dates.ts` (hàm thuần):
+  - đổi ngày phiếu theo: ngày chứng từ → ngày sửa tay (A2) → cách tính ngày của hợp đồng (A3);
+  - liệt kê các phiếu có hai ngày khác nhau.
+- [ ] Lấy thêm file MISA của tháng ngay sau kỳ nếu đã có. Nếu chưa có thì hiện cảnh báo vàng, không chặn việc tính.
+- [ ] Cảnh báo phiếu có ngày chứng từ lệch ngày hạch toán quá 14 ngày.
+- [ ] Dùng cùng hàm này ở: `computeRent`, `/billing/alerts`, `/billing/reports`, `billing-verify-recalc`.
+- [ ] Giao diện: hiện ngày chứng từ; phiếu có hai ngày khác nhau thì ghi thêm "HT dd/mm".
+- [ ] Test: phiếu hạch toán muộn, phiếu chứng từ thuộc kỳ trước, lệch quá 14 ngày, file thiếu cột.
+
+### A2. Sửa tay ngày từng phiếu
+
+- [ ] Viết bản nháp migration 0048 (dùng chung cho A7, A2, A3):
+  - `date_basis` và danh sách sửa ngày trên bản tính;
+  - bảng `billing_voucher_overrides` + RLS;
+  - 2 cột cách tính ngày trên `billing_contracts`;
+  - file revert.
+- [ ] Cập nhật `lib/db/types.ts`.
+- [ ] Action lưu và xóa sửa ngày:
+  - `requireBillingUser`, zod;
+  - chặn khi kỳ đã xác nhận, và khi ngày mới ra ngoài kỳ;
+  - ghi log;
+  - tính lại thành bản nháp mới.
+- [ ] Nút "Sửa ngày" ở từng dòng phiếu → hộp thoại "Tính tiền từ ngày" / "Tính tiền đến hết ngày", ghi chú bắt buộc.
+- [ ] Diễn giải dòng ghi "(sửa tay: …)". HSTT ghi ghi chú vào cột K, ghép với ghi chú miễn tính nếu có.
+- [ ] Test: khóa kỳ, ngày ngoài kỳ, ghi chú ở HSTT.
+
+### A3. Cách tính ngày theo hợp đồng
+
+- [ ] Form hợp đồng: thêm 2 ô "Tính ngày giao" (mặc định có) và "Tính ngày trả" (mặc định không). Nếu hợp đồng đã có bản tính xác nhận thì cảnh báo trước khi đổi.
+- [ ] Bản tính lưu lại cách tính ngày đã dùng.
+- [ ] Diễn giải dòng ghi rõ cách tính (ví dụ "tính cả ngày trả").
+- [ ] Test: đủ 4 tổ hợp; phiếu rơi đúng ngày cuối kỳ tự sang kỳ sau và kỳ sau tính đúng.
+
+### A4. HSTT theo khoảng ngày tùy chọn
+
+- [ ] Cho tải HSTT với bản tính theo khoảng ngày tùy chọn. Tiêu đề và tên file ghi "từ … đến …", có dòng "Bản theo khoảng ngày, không thay cho HSTT kỳ".
+- [ ] Bản này không xác nhận được và không vào chuỗi công nợ.
+- [ ] Rà mọi chỗ đang chặn tải HSTT.
+- [ ] Test: nợ đầu kỳ và nợ cuối kỳ các kỳ chuẩn không đổi.
+
+### Kiểm tra và đưa lên (bản 1)
+
+- [ ] **(anh)** Duyệt SQL 0048.
+- [ ] Chạy 0048 trên DB dev, test toàn bộ trên dev-internal.
+- [ ] Trước khi apply production:
+  - chạy các file backup billing;
+  - `check-real-contracts.sql` phải đúng mốc trong `CLAUDE.md`.
+- [ ] **(anh)** Apply 0048 lên production (`--dry-run` chỉ liệt kê 0048).
+- [ ] Sau khi apply:
+  - `check-real-contracts.sql` vẫn đúng mốc;
+  - `billing-verify-recalc` ra **0 khác biệt**;
+  - Việt Panel vẫn ra **806.342.923đ** và **800.796.900đ**.
+- [ ] tsc, lint, test, build.
+- [ ] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` → kiểm tra trang thật (chỉ đọc).
+- [ ] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày).
+
+---
+
+## Bản 2: B2 + B3 + B4, C1
+
+### B2, B3, B4. Danh mục đối tác
+
+- [ ] Viết thiết kế chi tiết:
+  - bảng dữ liệu, quyền;
+  - cách ghép `clients` với `billing_customers`;
+  - cách chuyển dữ liệu đang có.
+- [ ] **(anh)** Duyệt thiết kế.
+- [ ] Viết bản nháp migration 0050 + file revert. Cập nhật `lib/db/types.ts`.
+- [ ] Script chuyển dữ liệu đang có:
+  - có chế độ chạy thử (dry-run);
+  - liệt kê các dòng không tự ghép được để anh chọn.
+- [ ] Nhập Excel theo file mẫu B1: xem trước thêm mới / cập nhật / lỗi; cột vắng thì giữ nguyên giá trị cũ.
+- [ ] Trang danh mục đối tác: vai trò khách hàng / nhà cung cấp, nhóm quan hệ, danh sách công trình.
+- [ ] Gắn hợp đồng bill với công trình (B4). Bên A trên HSTT lấy từ danh mục đối tác.
+- [ ] Test: nhập Excel, ghép dữ liệu, quyền.
+
+### C1. Thêm loại file
+
+- [ ] `lib/documents/file-types.ts`: kiểm tra đuôi file và phần đầu nội dung file. Test với file thật và file đổi đuôi.
+- [ ] Viết bản nháp migration 0051:
+  - danh sách loại file được phép;
+  - thêm email, website, Zalo vào `company_profile`;
+  - file revert.
+- [ ] Form tải lên: thêm loại file, giới hạn 50MB, đổi chữ ô xác nhận.
+- [ ] Tên chuẩn giữ đuôi gốc của file (`naming.ts`).
+- [ ] Route xem và tải trả đúng Content-Type:
+  - PDF và ảnh: xem được ngay;
+  - loại khác: tải về, kèm `nosniff`.
+- [ ] Bảng hồ sơ: biểu tượng theo loại file.
+
+### Kiểm tra và đưa lên (bản 2)
+
+- [ ] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev → test trên dev-internal.
+- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt.
+- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+
+---
+
+## Bản 3: C2 + C3, C4 + C6, F1
+
+### C2, C3. Khu tài liệu và folder
+
+- [ ] Viết thiết kế chi tiết:
+  - bảng folder dạng cây, khu tài liệu;
+  - quyền xem theo cây (RLS);
+  - quyền tải lên khu Hành chính do admin cấp;
+  - cách chuyển mỗi dự án thành một folder.
+- [ ] **(anh)** Duyệt thiết kế.
+- [ ] Viết bản nháp migration 0052 + file revert + script chuyển dữ liệu (có chạy thử).
+- [ ] Giao diện:
+  - thanh bên ba khu;
+  - tạo và đổi tên folder;
+  - breadcrumb;
+  - trên điện thoại chuyển thành drawer.
+- [ ] Admin: trang cấp quyền tải lên khu Hành chính.
+- [ ] Số đếm tài liệu theo folder.
+- [ ] Test quyền: nhân viên, người được cấp quyền, admin.
+
+### C4. Share link mang nhận diện TP
+
+- [ ] Làm bản mẫu giao diện → **(anh)** duyệt.
+- [ ] Migration 0053: `short_code` cho link share.
+- [ ] Route `/s/[code]`. Link `/share/...` cũ vẫn mở được.
+- [ ] `generateMetadata` (tiêu đề = tên file/folder, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro).
+- [ ] Trang share:
+  - header logo + tên công ty;
+  - slogan "Xây giá trị. Dựng niềm tin";
+  - ảnh tạm `public/share/hero-1..3.jpg`;
+  - số liệu (13 năm, 1000+ công trình, 80+ nhân viên, 300+ khách hàng);
+  - footer lấy từ Hồ sơ công ty.
+- [ ] Không ghi log truy cập khi Zalo hay Facebook tự mở link để tạo ảnh xem trước.
+- [ ] Màn hình 375px không có cuộn ngang.
+
+### C6. Share nhiều file
+
+- [ ] Bảng bộ chia sẻ + danh sách file trong bộ + RLS (nằm trong 0053).
+- [ ] Bảng hồ sơ có ô chọn nhiều → "Chia sẻ các file đã chọn". Chỉ được chọn file trong **cùng một đối tác**.
+- [ ] Đặt tên bộ chia sẻ, thời hạn, thu hồi. Admin xem được danh sách các bộ chia sẻ.
+- [ ] Trang share bộ file dùng giao diện C4. File bị xóa thì tự biến mất khỏi bộ.
+- [ ] Test: chọn file của hai đối tác khác nhau bị chặn, link đã thu hồi không mở được.
+
+### F1. Hòm thư góp ý, báo lỗi, ticket
+
+- [ ] Thiết kế ngắn → **(anh)** duyệt.
+- [ ] Migration 0054: ticket, bình luận, ảnh đính kèm + RLS.
+- [ ] Nút "Góp ý / Báo lỗi" trên thanh đầu trang: tự lấy trang đang mở, đính kèm ảnh chụp màn hình.
+- [ ] Trang "Ticket của tôi". Trang admin: lọc, phân người xử lý, đổi trạng thái, bình luận.
+- [ ] Test quyền: người tạo chỉ xem được ticket của mình, admin xem tất cả.
+
+### Kiểm tra và đưa lên (bản 3)
+
+- [ ] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev → test trên dev-internal.
+- [ ] **(anh)** Apply production. Kiểm tra trang thật (chỉ đọc).
+- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+
+---
+
+## Kết thúc đợt 1
+
+- [ ] Cập nhật `CLAUDE.md` (mô hình dữ liệu, trạng thái đợt 1) và `docs/billing-module.md`.
+- [ ] Tóm tắt cho anh: file đã sửa, guard đã thêm, lệnh kiểm tra đã chạy, việc còn lại.
+- [ ] **(anh)** Demo với giám đốc.
