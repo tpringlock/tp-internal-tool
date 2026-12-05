@@ -73,7 +73,10 @@ npm run dev-db:seed
 ```
 
 - `dev-db:migrate` chạy toàn bộ `supabase/migrations/` lên DB dev (`supabase db push --db-url ... --include-all`).
-  Lần đầu sẽ liệt kê đủ 0001 → migration mới nhất.
+  Lần đầu sẽ liệt kê đủ 0001 → migration mới nhất. Xong nó chạy tiếp `supabase/dev/grant-api-access.sql`
+  (hỏi xác nhận lần nữa, chọn Yes): project Supabase tạo từ 2026 **không tự cấp quyền bảng** cho API như
+  project thật, thiếu bước này thì mọi trang và cả seed báo "permission denied for table ...". File này
+  chỉ cấp đúng những quyền DB thật đang có (đã đối chiếu 05/12/2026). Chạy lại bao nhiêu lần cũng được.
 - `dev-db:seed` tạo tài khoản và dữ liệu TEST (chạy lại bao nhiêu lần cũng được, chỉ thêm cái còn thiếu).
   Tùy chọn `-- --thang=2026-11` để chọn tháng có file MISA giả (mặc định tháng trước).
 

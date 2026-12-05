@@ -8,7 +8,9 @@
  * Supabase -> Project Settings -> Database) in the environment or .env.dev.
  * Refuses to run when that string points at the production project, or when
  * the project can't be told from it (lib/dev/target.ts). Runs
- * `npx supabase db push --db-url ...`, which asks for confirmation itself.
+ * `npx supabase db push --db-url ...`, which asks for confirmation itself,
+ * then supabase/dev/grant-api-access.sql (table access for the API roles,
+ * which new Supabase projects no longer grant by default; see that file).
  *
  * The connection string is passed on the command line of the child process
  * only; it is never printed.
@@ -38,4 +40,10 @@ console.log(`Database dev: ${target.ref}${dryRun ? " (chỉ liệt kê, không g
 const res = spawnSync("npx", ["supabase", "db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : [])], {
   stdio: "inherit",
 });
-process.exit(res.status ?? 1);
+if (res.status !== 0 || dryRun) process.exit(res.status ?? 1);
+
+console.log("\nCấp quyền truy cập bảng cho API (supabase/dev/grant-api-access.sql)…");
+const grants = spawnSync("npx", ["supabase", "db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql"], {
+  stdio: "inherit",
+});
+process.exit(grants.status ?? 1);

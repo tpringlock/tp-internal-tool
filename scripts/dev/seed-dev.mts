@@ -72,7 +72,12 @@ const ACCOUNTS: { role: Role; email: string; name: string }[] = [
 
 async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>, what: string): Promise<T> {
   const { data, error } = await p;
-  if (error) throw new Error(`${what}: ${error.message}`);
+  if (error) {
+    const hint = /permission denied for (table|view|sequence)/.test(error.message)
+      ? "\nDB dev chưa cấp quyền bảng cho API: chạy lại `npm run dev-db:migrate` (bước cấp quyền supabase/dev/grant-api-access.sql) rồi seed lại."
+      : "";
+    throw new Error(`${what}: ${error.message}${hint}`);
+  }
   return data;
 }
 
