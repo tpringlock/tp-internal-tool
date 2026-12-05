@@ -3,12 +3,13 @@
  * warehouse, with the Excel tool's ASSUMED prices (sheet "DATA ĐƠN GIÁ").
  * Only for comparing the web app with the Excel tool, never for an HSTT.
  *
- *   npm run seed:gia-dinh -- --project=<dev-project-ref>
- *   npm run seed:gia-dinh:xoa -- --project=<dev-project-ref>
+ *   npm run seed:gia-dinh -- --project=<project-ref>
+ *   npm run seed:gia-dinh:xoa -- --project=<project-ref> [--production]
  *
- * DEV DATABASE ONLY. `--project` must match the project ref in
- * NEXT_PUBLIC_SUPABASE_URL (https://<ref>.supabase.co), so the script can't
- * run against a database you didn't name. Uses the service role key.
+ * `--project` must match the project ref in NEXT_PUBLIC_SUPABASE_URL
+ * (https://<ref>.supabase.co), so the script can't run against a database you
+ * didn't name. On the production project it also needs `--production`
+ * (lib/dev/target.ts). Uses the service role key.
  * Credentials come from process.env, else .env.local / .env.
  *
  * Seeding is idempotent: contracts are upserted by code and their price lines
@@ -18,6 +19,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { buildDemoContracts } from "../lib/billing/demo-seed";
+import { checkWriteTarget } from "../lib/dev/target";
 import type { ContractConfig } from "../lib/billing/types";
 
 // --- minimal .env loader (only for vars not already set) -------------------
@@ -48,6 +50,11 @@ if (!project || host !== `${project}.supabase.co`) {
       `Chỉ chạy trên database DEV, và phải xác nhận bằng --project=<mã project dev>, ví dụ:\n` +
       `  npm run seed:gia-dinh${remove ? ":xoa" : ""} -- --project=${host.split(".")[0]}`,
   );
+  process.exit(1);
+}
+const target = checkWriteTarget(project, args);
+if (!target.ok) {
+  console.error(target.error);
   process.exit(1);
 }
 

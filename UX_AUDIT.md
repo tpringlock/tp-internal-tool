@@ -350,8 +350,8 @@ Phụ thuộc: `uuid` của `exceljs` được ép lên 11.1.1 bằng `overrides
 
 Việc ngoại vi (môi trường, tooling, hạ tầng): ghi lại, **không làm** cho tới khi chủ dự án yêu cầu.
 
+Đã làm (E0, 12/2026, `docs/moi-truong-dev.md`): tách môi trường dev (DB dev + dev-internal.ringlocktp.vn) và chặn production cho `seed-gia-dinh` / `import-clients` (cờ `--production`).
+
 | Việc | Vì sao nên có | Ghi chú |
 | --- | --- | --- |
-| Tách môi trường dev (Supabase project riêng) | `.env.local` đang trỏ production, mọi lần test ghi đều chạm dữ liệu thật; vì thế Đợt 2 và 3 chỉ test được luồng không ghi | Đã có bản nháp trên nhánh `chore/dev-env` (đã xóa, chưa push). Nguyên tắc đã chốt: không copy dữ liệu thật, không link CLI vào `surnokungqebqzzlyrsz` |
-| Chặn production cho `seed-gia-dinh` / `import-clients` | Hai script này ghi thẳng vào project được truyền qua `--project`; gõ nhầm là ghi lên production | Cách đã thử: từ chối chạy khi project là production trừ khi có cờ xác nhận riêng |
 | Snapshot test cho billing | Bắt thay đổi số tiền ngoài ý muốn mà không cần gọi database (hiện dựa vào `npm run billing:fingerprint -- --check`, cần kết nối production) | Dùng fixture đã có trong `lib/billing/__fixtures__/` |

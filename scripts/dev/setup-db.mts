@@ -1,0 +1,49 @@
+/**
+ * Build (or bring up to date) the DEV database from supabase/migrations/.
+ *
+ *   npx tsx scripts/dev/setup-db.mts            # apply every pending migration
+ *   npx tsx scripts/dev/setup-db.mts --dry-run  # only list them
+ *
+ * Needs DEV_DATABASE_URL (the dev project's Postgres connection string, from
+ * Supabase -> Project Settings -> Database) in the environment or .env.dev.
+ * Refuses to run when that string points at the production project, or when
+ * the project can't be told from it (lib/dev/target.ts). Runs
+ * `npx supabase db push --db-url ...`, which asks for confirmation itself,
+ * then supabase/dev/grant-api-access.sql (table access for the API roles,
+ * which new Supabase projects no longer grant by default; see that file).
+ *
+ * The connection string is passed on the command line of the child process
+ * only; it is never printed.
+ */
+import { spawnSync } from "node:child_process";
+import { checkDevTarget, refFromDatabaseUrl, refFromSupabaseUrl } from "../../lib/dev/target";
+import { loadEnvFiles, requireEnv } from "./load-env";
+
+loadEnvFiles();
+const dbUrl = requireEnv("DEV_DATABASE_URL");
+const target = checkDevTarget(refFromDatabaseUrl(dbUrl));
+if (!target.ok) {
+  console.error(target.error);
+  process.exit(1);
+}
+const appRef = refFromSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+if (appRef && appRef !== target.ref) {
+  console.error(
+    `Dừng: DEV_DATABASE_URL trỏ vào project ${target.ref} nhưng NEXT_PUBLIC_SUPABASE_URL trỏ vào ${appRef}. ` +
+      "Hai biến phải cùng một project dev.",
+  );
+  process.exit(1);
+}
+
+const dryRun = process.argv.includes("--dry-run");
+console.log(`Database dev: ${target.ref}${dryRun ? " (chỉ liệt kê, không ghi)" : ""}`);
+const res = spawnSync("npx", ["supabase", "db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : [])], {
+  stdio: "inherit",
+});
+if (res.status !== 0 || dryRun) process.exit(res.status ?? 1);
+
+console.log("\nCấp quyền truy cập bảng cho API (supabase/dev/grant-api-access.sql)…");
+const grants = spawnSync("npx", ["supabase", "db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql"], {
+  stdio: "inherit",
+});
+process.exit(grants.status ?? 1);

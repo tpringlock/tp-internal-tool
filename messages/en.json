@@ -2,6 +2,8 @@
   "Common": {
     "title": "Internal Ringlock TP",
     "description": "Internal tools and document management",
+    "devTitle": "[TEST] {title}",
+    "devBanner": "TEST ENVIRONMENT – data is made up, feel free to try anything",
     "dismiss": "Dismiss",
     "language": "Language",
     "tagline": "Internal tools",

@@ -3,7 +3,10 @@
  *
  * Usage:
  *   node --env-file=.env.local scripts/import-clients.mjs --dry-run
- *   node --env-file=.env.local scripts/import-clients.mjs
+ *   node --env-file=.env.local scripts/import-clients.mjs [--production]
+ *
+ * Writing to the production project needs `--production` (same rule as
+ * lib/dev/target.ts, repeated here because this is a plain Node script).
  *
  * Requires migration 0021_client_contact_fields.sql to be applied first.
  * Idempotent: rows whose name already exists in the DB (case-insensitive)
@@ -23,6 +26,16 @@ if (!url || !serviceKey) {
   console.error(
     "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.\n" +
       "Run with: node --env-file=.env.local scripts/import-clients.mjs",
+  );
+  process.exit(1);
+}
+
+const PROD_PROJECT_REF = "surnokungqebqzzlyrsz";
+const host = new URL(url).hostname;
+if (!DRY_RUN && host === `${PROD_PROJECT_REF}.supabase.co` && !process.argv.includes("--production")) {
+  console.error(
+    `Stopped: the configuration points at the PRODUCTION database (${PROD_PROJECT_REF}).\n` +
+      "Run again with --production if you really mean to write there.",
   );
   process.exit(1);
 }

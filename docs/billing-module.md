@@ -156,7 +156,7 @@ Không cần biến môi trường mới: dùng `NEXT_PUBLIC_SUPABASE_URL`, `NEX
 `lib/billing/seed/gia-dinh-excel-contracts.json`: 209 "hợp đồng", mỗi kho MISA một hợp đồng, mỗi mã hàng một dòng, **đơn giá GIẢ ĐỊNH** lấy từ sheet DATA ĐƠN GIÁ của tool Excel (7 tổ hợp Excel không có giá → 0đ). Chỉ để so hai hệ thống, **không dùng để lập HSTT**.
 
 - Tách biệt với dữ liệu thật: cờ `is_demo`, tên có tiền tố **"[GIẢ ĐỊNH] "**, chỉ hiện khi bật công tắc **"Hiện dữ liệu giả định"** ở sidebar (cookie, chỉ là tùy chọn hiển thị), băng đỏ trên trang hợp đồng/kết quả, **không xác nhận được** (action + trigger DB).
-- Seed / xóa (bắt buộc `--project` trùng với URL đang cấu hình, để không chạy nhầm database):
+- Seed / xóa (bắt buộc `--project` trùng với URL đang cấu hình, để không chạy nhầm database; trên project thật phải thêm cờ `--production`):
 
 ```bash
 npm run seed:gia-dinh -- --project=<project-ref>       # upsert 209 hợp đồng, thay toàn bộ dòng giá
