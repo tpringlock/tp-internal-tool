@@ -1,4 +1,4 @@
-import { formatVnDate } from "./dates";
+import { addDays, formatVnDate } from "./dates";
 import { formatBillingMonth, nextMonth } from "./periods";
 import type { IsoDate, Ledger, Period } from "./types";
 
@@ -130,6 +130,19 @@ export function monthsCovering(period: Period): string[] {
   const out: string[] = [];
   for (let m = monthOf(period.from); m <= last; m = nextMonth(m)) out.push(m);
   return out;
+}
+
+/**
+ * Months next to the period that may hold its vouchers when billing by
+ * Ngày chứng từ (A7): a voucher can be posted up to `lagDays` days before or
+ * after its document date, and MISA lists it in the file of its posting
+ * month. Not required: the calculation warns when one is missing.
+ */
+export function lagMonths(period: Period, lagDays: number): string[] {
+  const needed = new Set(monthsCovering(period));
+  return monthsCovering({ from: addDays(period.from, -lagDays), to: addDays(period.to, lagDays) }).filter(
+    (m) => !needed.has(m),
+  );
 }
 
 export interface ActiveMonthFile {

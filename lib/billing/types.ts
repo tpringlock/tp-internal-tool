@@ -17,6 +17,8 @@ export interface LedgerMovement {
   maHang: string;
   tenHang: string;
   date: IsoDate; // Ngày hạch toán
+  /** Ngày chứng từ (A7). Missing in ledgers built before 0048 / by hand: same as `date`. */
+  docDate?: IsoDate;
   soCt: string; // Số chứng từ
   dienGiai: string;
   nhap: number; // SL nhập vào kho dự án = giao cho công trình
@@ -106,6 +108,10 @@ export interface RentLine {
   amount: number; // "Thành tiền thuê"
   ref: string;
   explain: string;
+  /** Ngày hạch toán when it differs from `date` (bills by Ngày chứng từ, A7). */
+  postingDate?: IsoDate;
+  /** Manual date of the voucher (A2): its date before the override and the note. */
+  manualDate?: { originalDate: IsoDate; direction: "giao" | "tra"; note: string };
 }
 
 export interface RentItemResult {
