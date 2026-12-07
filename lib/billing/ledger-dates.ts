@@ -1,6 +1,7 @@
 import { addDays, daysInclusive, formatVnDate } from "./dates";
 import { normalizeCode } from "./misa-parser";
 import { computeRentFromLedger } from "./engine";
+import { MAX_DATE_LAG_DAYS } from "./month-files";
 import type { ContractConfig, IsoDate, Ledger, LedgerMovement, Period, RentInput, RentResult } from "./types";
 
 /**
@@ -23,8 +24,7 @@ import type { ContractConfig, IsoDate, Ledger, LedgerMovement, Period, RentInput
 
 export type DateBasis = "posting" | "document";
 
-/** Agreed maximum gap between Ngày hạch toán and Ngày chứng từ (A7). */
-export const MAX_DATE_LAG_DAYS = 14;
+export { MAX_DATE_LAG_DAYS };
 
 /** A row of billing_voucher_overrides (A2), as stored on a calculation. */
 export interface VoucherOverride {

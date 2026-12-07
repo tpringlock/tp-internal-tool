@@ -31,59 +31,59 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### E0. Database dev + dev-internal.ringlocktp.vn
 
-- [ ] **(anh)** Tạo Supabase project dev. Trong Auth, đặt Site URL và Redirect URL là `https://dev-internal.ringlocktp.vn`.
-- [ ] **(anh)** DNS: thêm CNAME `dev-internal` trỏ về Vercel.
-- [ ] **(anh)** Vercel:
+- [x] **(anh)** Tạo Supabase project dev. Trong Auth, đặt Site URL và Redirect URL là `https://dev-internal.ringlocktp.vn`.
+- [x] **(anh)** DNS: thêm CNAME `dev-internal` trỏ về Vercel.
+- [x] **(anh)** Vercel:
   - thêm domain và gán cho nhánh `dev`;
   - biến môi trường Preview trỏ DB dev;
   - không đặt khóa MISA cho Preview.
-- [ ] Tạo nhánh `dev` từ `main`, đẩy lên.
-- [ ] Script dựng DB dev:
+- [x] Tạo nhánh `dev` từ `main`, đẩy lên.
+- [x] Script dựng DB dev:
   - chạy toàn bộ migration theo thứ tự;
   - **từ chối chạy nếu trỏ vào project thật**.
-- [ ] Seed dữ liệu "TEST": tài khoản mỗi vai trò, đối tác, công trình, hợp đồng, đơn giá, tài liệu.
-- [ ] Script sinh **file MISA giả** (13 và 16 cột). Test: parser đọc được, tính ra số mong đợi.
-- [ ] Đánh dấu trang dev (bật bằng biến môi trường):
+- [x] Seed dữ liệu "TEST": tài khoản mỗi vai trò, đối tác, công trình, hợp đồng, đơn giá, tài liệu.
+- [x] Script sinh **file MISA giả** (13 và 16 cột). Test: parser đọc được, tính ra số mong đợi.
+- [x] Đánh dấu trang dev (tự bật khi web không nối DB thật, không cần biến môi trường):
   - dải băng "MÔI TRƯỜNG THỬ NGHIỆM – dữ liệu không có thật";
-  - favicon khác màu;
-  - `noindex`.
-- [ ] `seed-gia-dinh`, `import-clients` và các script ghi khác từ chối chạy trên project thật nếu không có cờ xác nhận.
-- [ ] Viết `docs/moi-truong-dev.md`: file env trên máy anh, dựng lại DB dev, luồng `dev` → `main`, cấp tài khoản test cho kế toán.
+  - ~~favicon khác màu~~: Next ưu tiên file icon, thay bằng tiền tố "[THỬ NGHIỆM]" ở tab;
+  - `noindex` (đã có sẵn cho mọi trang).
+- [x] `seed-gia-dinh`, `import-clients` và các script ghi khác từ chối chạy trên project thật nếu không có cờ xác nhận.
+- [x] Viết `docs/moi-truong-dev.md`: file env trên máy anh, dựng lại DB dev, luồng `dev` → `main`, cấp tài khoản test cho kế toán.
 - [ ] Kiểm tra trang dev:
   - mở được dev-internal;
   - đăng nhập bằng tài khoản TEST;
   - xem Vercel có chặn người ngoài không. Nếu có, báo anh cách mở cho kế toán.
-- [ ] Cập nhật `CLAUDE.md`: bỏ cảnh báo "không có DB dev", thêm luồng `dev` → `main`. Chuyển dòng tương ứng ra khỏi "Để sau" trong `UX_AUDIT.md`.
+- [x] Cập nhật `CLAUDE.md`: bỏ cảnh báo "không có DB dev", thêm luồng `dev` → `main`. Chuyển dòng tương ứng ra khỏi "Để sau" trong `UX_AUDIT.md`.
 
 ### A7. Tính theo ngày chứng từ
 
-- [ ] `misa-parser.ts`: đọc cột "Ngày chứng từ" vào `docDate`. File thiếu cột này thì dùng ngày hạch toán và ghi 1 cảnh báo.
-- [ ] `types.ts`: thêm `docDate` vào `LedgerMovement`.
-- [ ] `lib/billing/ledger-dates.ts` (hàm thuần):
-  - đổi ngày phiếu theo: ngày chứng từ → ngày sửa tay (A2) → cách tính ngày của hợp đồng (A3);
+- [x] `misa-parser.ts`: đọc cột "Ngày chứng từ" vào `docDate`. File thiếu cột này thì dùng ngày hạch toán và ghi 1 cảnh báo.
+- [x] `types.ts`: thêm `docDate` vào `LedgerMovement`.
+- [x] `lib/billing/ledger-dates.ts` (hàm thuần):
+  - đổi ngày phiếu theo: ngày chứng từ → ngày sửa tay (A2) → cách tính ngày của hợp đồng (A3, làm ở A3);
   - liệt kê các phiếu có hai ngày khác nhau.
-- [ ] Lấy thêm file MISA của tháng ngay sau kỳ nếu đã có. Nếu chưa có thì hiện cảnh báo vàng, không chặn việc tính.
-- [ ] Cảnh báo phiếu có ngày chứng từ lệch ngày hạch toán quá 14 ngày.
-- [ ] Dùng cùng hàm này ở: `computeRent`, `/billing/alerts`, `/billing/reports`, `billing-verify-recalc`.
-- [ ] Giao diện: hiện ngày chứng từ; phiếu có hai ngày khác nhau thì ghi thêm "HT dd/mm".
-- [ ] Test: phiếu hạch toán muộn, phiếu chứng từ thuộc kỳ trước, lệch quá 14 ngày, file thiếu cột.
+- [x] Lấy thêm file MISA của tháng ngay sau kỳ nếu đã có. Nếu chưa có thì hiện cảnh báo vàng, không chặn việc tính.
+- [x] Cảnh báo phiếu có ngày chứng từ lệch ngày hạch toán quá 14 ngày.
+- [x] Dùng cùng hàm này ở: `computeRent`, `/billing/alerts`, `/billing/reports`, `billing-verify-recalc`.
+- [x] Giao diện: hiện ngày chứng từ; phiếu có hai ngày khác nhau thì ghi thêm "HT dd/mm".
+- [x] Test: phiếu hạch toán muộn, phiếu chứng từ thuộc kỳ trước, lệch quá 14 ngày, file thiếu cột.
 
 ### A2. Sửa tay ngày từng phiếu
 
-- [ ] Viết bản nháp migration 0048 (dùng chung cho A7, A2, A3):
+- [x] Viết bản nháp migration 0048 (dùng chung cho A7, A2, A3):
   - `date_basis` và danh sách sửa ngày trên bản tính;
   - bảng `billing_voucher_overrides` + RLS;
   - 2 cột cách tính ngày trên `billing_contracts`;
   - file revert.
-- [ ] Cập nhật `lib/db/types.ts`.
-- [ ] Action lưu và xóa sửa ngày:
+- [x] Cập nhật `lib/db/types.ts`.
+- [x] Action lưu và xóa sửa ngày:
   - `requireBillingUser`, zod;
   - chặn khi kỳ đã xác nhận, và khi ngày mới ra ngoài kỳ;
   - ghi log;
   - tính lại thành bản nháp mới.
-- [ ] Nút "Sửa ngày" ở từng dòng phiếu → hộp thoại "Tính tiền từ ngày" / "Tính tiền đến hết ngày", ghi chú bắt buộc.
-- [ ] Diễn giải dòng ghi "(sửa tay: …)". HSTT ghi ghi chú vào cột K, ghép với ghi chú miễn tính nếu có.
-- [ ] Test: khóa kỳ, ngày ngoài kỳ, ghi chú ở HSTT.
+- [x] Nút "Sửa ngày" ở từng dòng phiếu → hộp thoại "Tính tiền từ ngày" / "Tính tiền đến hết ngày", ghi chú bắt buộc.
+- [x] Diễn giải dòng ghi "(sửa tay: …)". HSTT ghi ghi chú vào cột K, ghép với ghi chú miễn tính nếu có.
+- [x] Test: khóa kỳ, ngày ngoài kỳ, ghi chú ở HSTT.
 
 ### A3. Cách tính ngày theo hợp đồng
 
@@ -101,7 +101,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### Kiểm tra và đưa lên (bản 1)
 
-- [ ] **(anh)** Duyệt SQL 0048.
+- [x] **(anh)** Duyệt SQL 0048 (07/12/2026).
 - [ ] Chạy 0048 trên DB dev, test toàn bộ trên dev-internal.
 - [ ] Trước khi apply production:
   - chạy các file backup billing;

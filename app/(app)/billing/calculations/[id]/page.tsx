@@ -429,7 +429,17 @@ export default async function CalculationPage({
 
       <div className="space-y-4">
         <h2 className="text-lg font-bold text-slate-900">{t("detailTitle")}</h2>
-        <RentItemCards result={result} />
+        {calc.date_basis === "posting" && (
+          <Alert tone="info">{t(calc.status === "draft" ? "postingBasisDraft" : "postingBasisNote")}</Alert>
+        )}
+        <RentItemCards
+          result={result}
+          voucherEdit={
+            canEdit && calc.status === "draft" && calc.date_basis === "document" && !isDemo
+              ? { calcId: calc.id, period: { from: calc.period_from, to: calc.period_to } }
+              : undefined
+          }
+        />
       </div>
     </div>
   );

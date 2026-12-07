@@ -130,6 +130,11 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
   - **Lần test E2E sau: DÙNG LẠI `thacons-01`** (bật lại hợp đồng, sửa giá/dữ liệu kỳ trên nó), **không tạo hợp đồng test mới**, để không sinh thêm dữ liệu không xóa được. Xong thì hủy xác nhận các bản tính, ngừng dùng lại hợp đồng, rồi lấy mốc mới.
   - Log test ngày 06/10/2026, không phải dữ liệu nghiệp vụ: 4 lượt tải HSTT (`billing_hstt_exports`; 3 của `thacons-01`, 1 của bản tính `5a722ab7` Việt Panel T09), các bản tính đã hủy `5a722ab7` (Việt Panel T09) và `55daf7ca`, `6473dd1a`, `b6d5c8f6`, `7e11e675` (`thacons-01`), mẫu HSTT "Test mẫu" (đã ngừng dùng), lần nhập giá `6570f17c`. Việt Panel T09 dùng bản nháp `9169e371` (656.478.611đ).
 
+### Đợt 1 tháng 12/2026 (nhánh `feature/billing-voucher-dates`, PR vào `dev`)
+
+Kế hoạch `docs/ke-hoach-feedback-tp-2026-12.md`, checklist `docs/checklist-dot1-2026-12.md`.
+- **A7 + A2 (code xong):** tính theo **ngày chứng từ** + **sửa tay ngày phiếu**. Migration **0048** (đã duyệt 07/12/2026, chưa apply production): `billing_rent_calculations.date_basis` (`posting` = mọi bản trước 0048) + `voucher_overrides`, bảng `billing_voucher_overrides` (trigger khóa kỳ đã xác nhận), 2 cột A3 `count_delivery_day` / `count_return_day` trên hợp đồng và bản tính (A3 chưa dùng). Code: `lib/billing/ledger-dates.ts` (`computeRentWithDates`), `voucher-overrides.ts`, `pickMonthFilesWithLag` (lấy thêm file tháng sau kỳ). Parser có thêm `docDate` (sửa lõi đã duyệt). Bản tính cũ tính lại vẫn theo ngày hạch toán.
+
 ### Trạng thái: GĐ1 (nền dữ liệu) đã xong
 
 Migration 0033–0037 đã apply trên production (0037 = cutover, bảng giá cũ khóa ghi). Kế hoạch: `docs/ke-hoach-feedback-tp-2026-10.md`; triển khai/quay lại: `docs/billing-gd1-trien-khai.md`. Code GĐ1 nằm ở nhánh `feature/billing-gd1` (merge vào `main` để deploy).
