@@ -1472,7 +1472,7 @@
     "missing": {
       "manualPeriod": "The {month} dossier was made by hand (before the web app)",
       "notConfirmed": "The calculation is not confirmed",
-      "notMonth": "Custom-range calculation (dossiers are per billing month)",
+      "voided": "The calculation is voided",
       "demo": "Demo contract",
       "company": "No company information (Party B)",
       "companyField": "Company information is missing: {field}",
@@ -1527,7 +1527,9 @@
       "mismatch": "Invoices minus payments is {total} VND, not the opening debt {expected} VND.",
       "mismatchExport": "The debt before the app ({total} VND) no longer matches the opening debt ({expected} VND). Fix it in the contract's HSTT tab and download again.",
       "saved": "Debt history saved."
-    }
+    },
+    "rangeHsttNote": "Custom-range calculation: the dossier has the payment request, Giá trị and Khối lượng, without a debt statement, transport or deductions. The file says it does not replace a period dossier; it can't be confirmed and stays out of the debt.",
+    "downloadHsttRange": "Download dossier (3 sheets)"
   },
   "BillingPresets": {
     "title": "Period presets",

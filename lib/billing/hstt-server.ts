@@ -144,7 +144,9 @@ export async function loadHsttContext(
     })),
   });
 
-  const periodInput = (inputs ?? []).find((i) => i.period_from === calc.period_from) ?? null;
+  // A custom date range (A4) has no period data, even when it starts on a period's first day.
+  const range = !calc.period_month;
+  const periodInput = range ? null : ((inputs ?? []).find((i) => i.period_from === calc.period_from) ?? null);
   const saved: SavedPeriodTransport[] = periodInput
     ? (transportBy.get(periodInput.id) ?? []).map((t) => ({ ...t, unit_price: Number(t.unit_price) }))
     : [];
@@ -233,7 +235,7 @@ export async function loadHsttContext(
     transport,
     deductions,
     payments: periodInput ? (paymentsBy.get(periodInput.id) ?? []) : [],
-    confirmedForPeriod: (confirmedCalcs ?? []).some((c) => c.period_from === calc.period_from),
+    confirmedForPeriod: !range && (confirmedCalcs ?? []).some((c) => c.period_from === calc.period_from),
     vatPercent,
     chainOpening,
     opening,
@@ -246,10 +248,15 @@ export async function loadHsttContext(
   };
 }
 
-/** The export input of a complete context (call only when `missing` is empty). */
+/**
+ * The export input of a complete context (call only when `missing` is
+ * empty). A custom date range (A4) has month null and no debt figures: the
+ * export leaves the debt statement out.
+ */
 export function toHsttInput(ctx: HsttContext): HsttInput {
   const { calc, contract, hstt, customer, company, periodInput } = ctx;
-  if (!hstt || !customer || !company || !calc.period_month || ctx.opening.value === null) {
+  const range = !calc.period_month;
+  if (!hstt || !customer || !company || (!range && ctx.opening.value === null)) {
     throw new Error("HSTT context is incomplete.");
   }
   const reasons = [...new Set(calc.excluded_ranges.map((r) => r.reason.trim()).filter(Boolean))];
@@ -275,7 +282,7 @@ export function toHsttInput(ctx: HsttContext): HsttInput {
       advances: ctx.advances.map((a) => a.amount),
       advanceDates: ctx.advances.map((a) => a.paid_on),
       advancesNote: hstt.advances_note,
-      opening: ctx.opening.value,
+      opening: ctx.opening.value ?? 0,
       paid: periodInput ? Number(periodInput.paid_in_period) : 0,
       ...(ctx.history ? { history: ctx.history } : {}),
       invoiceNo: periodInput?.invoice_no ?? "",

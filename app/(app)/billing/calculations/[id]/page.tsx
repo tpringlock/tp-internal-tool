@@ -90,8 +90,10 @@ export default async function CalculationPage({
   const fractional = hasFractionalQuantities(result);
   // Only a billing-month draft of a real contract with whole quantities.
   const confirmable = !!monthLabel && !isDemo && !fractional;
-  // HSTT block: billing months only (custom ranges never get an HSTT).
-  const hstt = calc.period_month ? await loadHsttContext(supabase, calc.id) : null;
+  // HSTT block: billing months (with the period data and the debt statement)
+  // and custom date ranges (A4: ĐNTT + Giá trị + Khối lượng only).
+  const range = !calc.period_month;
+  const hstt = await loadHsttContext(supabase, calc.id);
   const hsttTemplate = hstt ? await contractTemplate(supabase, calc.contract_id) : null;
   const tt = await getTranslations("HsttTemplates");
   const savedOverride = hstt?.periodInput?.opening_debt_override;
@@ -105,6 +107,62 @@ export default async function CalculationPage({
         confirmedForPeriod: hstt.confirmedForPeriod,
       })
     : null;
+
+  const hsttCard = hstt ? (
+    <Card className="h-fit" data-tour="calc-hstt">
+      <CardHeader>
+        <CardTitle>{th("hsttTitle")}</CardTitle>
+      </CardHeader>
+      <CardBody className="space-y-3 text-sm">
+        {range && <p className="text-xs text-slate-600">{th("rangeHsttNote")}</p>}
+        {hstt.missing.length === 0 ? (
+          <>
+            <HsttDownload
+              calcId={calc.id}
+              form={range ? null : debtForm}
+              available={availableDebtForms(hsttTemplate)}
+              blocked={
+                !range && debtForm === "xncn" && hstt.debtHistoryMismatch
+                  ? th("debtHistory.mismatchExport", {
+                      total: formatNumber(hstt.debtHistoryMismatch.total),
+                      expected: formatNumber(hstt.debtHistoryMismatch.expected),
+                    })
+                  : null
+              }
+            />
+            <p className="break-words text-xs text-slate-500">
+              {hsttFileName(calc.period_month, hstt.customer?.ten_rut_gon || hstt.customer?.ten_in_hoa || "", {
+                from: calc.period_from,
+                to: calc.period_to,
+              })}
+              <span className="block">
+                {hsttTemplate
+                  ? tt("templateUsed", { name: hsttTemplate.name, version: hsttTemplate.version })
+                  : tt("templateStandard")}
+              </span>
+            </p>
+          </>
+        ) : (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
+            <p className="font-semibold">{th("missingTitle")}</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-5">
+              {hstt.missing.map((m) => (
+                <li key={m.key + JSON.stringify(m.values ?? {})}>{missingMessage(th, m)}</li>
+              ))}
+            </ul>
+            {canEdit && !isDemo && (
+              <Link
+                href={`/billing/contracts/${calc.contract_id}?tab=hstt`}
+                className="mt-2 inline-block font-medium text-primary hover:underline"
+              >
+                {th("openContractHstt")}
+              </Link>
+            )}
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  ) : null;
 
   return (
     <div className="space-y-6">
@@ -144,7 +202,7 @@ export default async function CalculationPage({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {hstt && (
+          {hstt && !range && (
             <span data-tour="calc-debt-flow">
               <DebtFlowMenu calcId={calc.id} current={debtForm} />
             </span>
@@ -293,57 +351,11 @@ export default async function CalculationPage({
               chainOpening={hstt.chainOpening}
             />
           )}
-          <Card className="h-fit" data-tour="calc-hstt">
-            <CardHeader>
-              <CardTitle>{th("hsttTitle")}</CardTitle>
-            </CardHeader>
-            <CardBody className="space-y-3 text-sm">
-              {hstt.missing.length === 0 ? (
-                <>
-                  <HsttDownload
-                    calcId={calc.id}
-                    form={debtForm}
-                    available={availableDebtForms(hsttTemplate)}
-                    blocked={
-                      debtForm === "xncn" && hstt.debtHistoryMismatch
-                        ? th("debtHistory.mismatchExport", {
-                            total: formatNumber(hstt.debtHistoryMismatch.total),
-                            expected: formatNumber(hstt.debtHistoryMismatch.expected),
-                          })
-                        : null
-                    }
-                  />
-                  <p className="break-words text-xs text-slate-500">
-                    {hsttFileName(calc.period_month, hstt.customer?.ten_rut_gon || hstt.customer?.ten_in_hoa || "")}
-                    <span className="block">
-                      {hsttTemplate
-                        ? tt("templateUsed", { name: hsttTemplate.name, version: hsttTemplate.version })
-                        : tt("templateStandard")}
-                    </span>
-                  </p>
-                </>
-              ) : (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
-                  <p className="font-semibold">{th("missingTitle")}</p>
-                  <ul className="mt-1.5 list-disc space-y-1 pl-5">
-                    {hstt.missing.map((m) => (
-                      <li key={m.key + JSON.stringify(m.values ?? {})}>{missingMessage(th, m)}</li>
-                    ))}
-                  </ul>
-                  {canEdit && !isDemo && (
-                    <Link
-                      href={`/billing/contracts/${calc.contract_id}?tab=hstt`}
-                      className="mt-2 inline-block font-medium text-primary hover:underline"
-                    >
-                      {th("openContractHstt")}
-                    </Link>
-                  )}
-                </div>
-              )}
-            </CardBody>
-          </Card>
+          {hsttCard}
         </div>
       )}
+
+      {hstt && range && <div className="max-w-md">{hsttCard}</div>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>

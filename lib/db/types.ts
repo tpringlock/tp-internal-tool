@@ -757,13 +757,20 @@ export type BillingHsttExport = {
   calculation_id: string | null;
   contract_code: string;
   customer_name: string;
-  period_month: string;
+  /** 'range' (0049): a calculation over a custom date range (A4). */
+  kind: "period" | "range";
+  /** Null on 'range' rows (0049). */
+  period_month: string | null;
+  /** The range of a 'range' row (0049); null on 'period' rows. */
+  period_from: string | null;
+  period_to: string | null;
   /** null = standard template. */
   template_version_id: string | null;
   template_sha256: string;
   file_name: string;
   after_tax: number;
-  closing_debt: number;
+  /** Null on 'range' rows (0049). */
+  closing_debt: number | null;
   exported_by: string;
   exported_at: string;
 };
@@ -1218,7 +1225,10 @@ export interface Database {
       >;
       billing_hstt_exports: Table<
         BillingHsttExport,
-        Insert<BillingHsttExport, "id" | "calculation_id" | "template_version_id" | "exported_at">,
+        Insert<
+          BillingHsttExport,
+          "id" | "calculation_id" | "template_version_id" | "exported_at" | "kind" | "period_from" | "period_to"
+        >,
         Partial<BillingHsttExport>
       >;
     };
