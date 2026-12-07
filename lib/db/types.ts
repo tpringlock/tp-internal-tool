@@ -5,6 +5,7 @@
  */
 
 import type { ContractConfig, DateRange, RentResult } from "@/lib/billing/types";
+import type { DateBasis, VoucherOverride } from "@/lib/billing/ledger-dates";
 import type { MisaCatalog } from "@/lib/billing/misa-catalog";
 import type {
   PriceImportChange,
@@ -345,6 +346,9 @@ export type BillingContract = {
   is_demo: boolean;
   /** Warehouse name as on MISA (0036); '' until known. */
   misa_kho_name: string;
+  /** A3 day rule (0048): delivery day billed (default), return day billed (default not). */
+  count_delivery_day: boolean;
+  count_return_day: boolean;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -408,6 +412,13 @@ export type BillingRentCalculation = {
   /** numeric(20,4): may arrive as a string; normalise with toAmount(). */
   total_amount: number | string;
   result: RentResult;
+  /** 0048: which voucher date it was computed with ('posting' for every row before A7). */
+  date_basis: DateBasis;
+  /** 0048: copy of the manual voucher dates (A2) it used. */
+  voucher_overrides: VoucherOverride[];
+  /** 0048: A3 day rule it used. */
+  count_delivery_day: boolean;
+  count_return_day: boolean;
   /** Copied from the contract by a trigger (0032); demo calculations can't be confirmed. */
   is_demo: boolean;
   status: BillingCalcStatus;
@@ -417,6 +428,23 @@ export type BillingRentCalculation = {
   confirmed_at: string | null;
   voided_by: string | null;
   voided_at: string | null;
+};
+
+/** Manual date of one voucher of a contract (A2, 0048). */
+export type BillingVoucherOverride = {
+  id: string;
+  contract_id: string;
+  so_ct: string;
+  /** Voucher date before the override (Ngày chứng từ). */
+  original_date: string;
+  /** Engine date: delivery = first billed day; return = first day NOT billed. */
+  new_date: string;
+  direction: VoucherOverride["direction"];
+  note: string;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 /** One price row per (warehouse contract, MISA code) (0036). */
@@ -729,13 +757,20 @@ export type BillingHsttExport = {
   calculation_id: string | null;
   contract_code: string;
   customer_name: string;
-  period_month: string;
+  /** 'range' (0049): a calculation over a custom date range (A4). */
+  kind: "period" | "range";
+  /** Null on 'range' rows (0049). */
+  period_month: string | null;
+  /** The range of a 'range' row (0049); null on 'period' rows. */
+  period_from: string | null;
+  period_to: string | null;
   /** null = standard template. */
   template_version_id: string | null;
   template_sha256: string;
   file_name: string;
   after_tax: number;
-  closing_debt: number;
+  /** Null on 'range' rows (0049). */
+  closing_debt: number | null;
   exported_by: string;
   exported_at: string;
 };
@@ -961,6 +996,8 @@ export interface Database {
           | "active"
           | "is_demo"
           | "misa_kho_name"
+          | "count_delivery_day"
+          | "count_return_day"
           | "created_by"
           | "created_at"
           | "updated_at"
@@ -1001,8 +1038,17 @@ export interface Database {
           | "confirmed_at"
           | "voided_by"
           | "voided_at"
+          | "date_basis"
+          | "voucher_overrides"
+          | "count_delivery_day"
+          | "count_return_day"
         >,
         Partial<BillingRentCalculation>
+      >;
+      billing_voucher_overrides: Table<
+        BillingVoucherOverride,
+        Insert<BillingVoucherOverride, "id" | "created_by" | "updated_by" | "created_at" | "updated_at">,
+        Partial<BillingVoucherOverride>
       >;
       billing_price_lines: Table<
         BillingPriceLine,
@@ -1179,7 +1225,10 @@ export interface Database {
       >;
       billing_hstt_exports: Table<
         BillingHsttExport,
-        Insert<BillingHsttExport, "id" | "calculation_id" | "template_version_id" | "exported_at">,
+        Insert<
+          BillingHsttExport,
+          "id" | "calculation_id" | "template_version_id" | "exported_at" | "kind" | "period_from" | "period_to"
+        >,
         Partial<BillingHsttExport>
       >;
     };

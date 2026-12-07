@@ -23,8 +23,24 @@ export function canCuText(input: CanCuInput): string {
   );
 }
 
-/** "HSTT T08.2026 - Việt Panel - TP.xlsx" */
-export function hsttFileName(month: string, customerShortName: string): string {
-  return `HSTT T${month.slice(5, 7)}.${month.slice(0, 4)} - ${customerShortName.trim()} - TP.xlsx`;
+/** Note on every sheet of an HSTT over a custom date range (A4). */
+export const RANGE_NOTE = "Bản theo khoảng ngày, không thay cho HSTT kỳ";
+
+/**
+ * "HSTT T08.2026 - Việt Panel - TP.xlsx"; for a custom date range (month
+ * null, A4): "HSTT 01.09.2026-15.09.2026 - Việt Panel - TP.xlsx".
+ */
+export function hsttFileName(
+  month: string | null,
+  customerShortName: string,
+  period?: { from: IsoDate; to: IsoDate },
+): string {
+  const dots = (iso: IsoDate) => dmy(iso).replace(/\//g, ".");
+  const span = month
+    ? `T${month.slice(5, 7)}.${month.slice(0, 4)}`
+    : period
+      ? `${dots(period.from)}-${dots(period.to)}`
+      : "";
+  return `HSTT ${span} - ${customerShortName.trim()} - TP.xlsx`;
 }
 

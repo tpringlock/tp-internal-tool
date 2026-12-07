@@ -1,4 +1,6 @@
 import { computeRentFromLedger } from "./engine";
+import { applyVoucherDates, computeRentWithDates, type VoucherOverride } from "./ledger-dates";
+import type { DayRules } from "./day-rules";
 import { normalizeCode } from "./misa-parser";
 import { buildMisaCatalog } from "./misa-catalog";
 import { warningsForWarehouse } from "./ledger-checks";
@@ -24,6 +26,10 @@ export interface ReportContract {
   period: Period;
   /** Non-billable ranges of this contract + the global ones (rows as stored). */
   ranges: RangeRow[];
+  /** Manual voucher dates of the contract (A2); billed by Ngày chứng từ like a new calculation. */
+  overrides?: readonly VoucherOverride[];
+  /** The contract's day rule (A3), as a new calculation would use it; the default when absent. */
+  dayRules?: DayRules;
 }
 
 export interface ReportProject {
@@ -111,7 +117,12 @@ export function perCodeConfig(config: ContractConfig): ContractConfig {
 export function computeReportProject(ledger: Ledger, c: ReportContract): RentResult {
   if (!c.config) throw new Error(c.configError ?? "Hợp đồng chưa có bảng giá dùng được.");
   if (c.config.items.length === 0) throw new Error("Hợp đồng chưa có dòng đơn giá nào.");
-  const res = computeRentFromLedger(ledger, c.config, c.period, rangesForPeriod(c.ranges, c.period));
+  const res = computeRentWithDates(ledger, c.config, c.period, {
+    excludedRanges: rangesForPeriod(c.ranges, c.period),
+    basis: "document",
+    overrides: c.overrides,
+    dayRules: c.dayRules,
+  });
   // File-level warnings for this warehouse, next to the engine's own (as on a saved calculation).
   res.warnings.unshift(...warningsForWarehouse(ledger.warnings, c.misaKho));
   return res;
@@ -140,7 +151,13 @@ export function buildRentReport(
     try {
       const res = computeReportProject(sub, c);
       if (opts.keepResults) results.set(c.id, res);
-      const split = computeRentFromLedger(sub, perCodeConfig(c.config!), c.period, rangesForPeriod(c.ranges, c.period));
+      const dated = applyVoucherDates(sub, {
+        basis: "document",
+        overrides: c.overrides,
+        kho: c.misaKho,
+        dayRules: c.dayRules,
+      }).ledger;
+      const split = computeRentFromLedger(dated, perCodeConfig(c.config!), c.period, rangesForPeriod(c.ranges, c.period));
       for (const it of split.items) {
         const m = catalog.items[it.name];
         let row = codes.get(it.name);

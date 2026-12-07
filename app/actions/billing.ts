@@ -14,8 +14,13 @@ import {
   compareDemoSchema,
   computeRentSchema,
   translateFieldErrors,
+  voucherDateDeleteSchema,
+  voucherDateSchema,
 } from "@/lib/validation";
-import { computeRentFromLedger } from "@/lib/billing/engine";
+import { checkVoucherDate, lockedByConfirmed, newDateFor } from "@/lib/billing/voucher-overrides";
+import { computeRentWithDates, MAX_DATE_LAG_DAYS, type VoucherOverride } from "@/lib/billing/ledger-dates";
+import { dayRuleDate, dayRulesOf } from "@/lib/billing/day-rules";
+import { loadVoucherOverrides } from "@/lib/billing/voucher-overrides-server";
 import {
   findUnknownCodes,
   warningsForWarehouse,
@@ -23,7 +28,7 @@ import {
 } from "@/lib/billing/ledger-checks";
 import { rangesForPeriod } from "@/lib/billing/periods";
 import { matchContractMonth, presetPeriodFor } from "@/lib/billing/period-presets";
-import { monthsCovering, pickMonthFiles } from "@/lib/billing/month-files";
+import { lagMonths, monthsCovering, pickMonthFilesWithLag } from "@/lib/billing/month-files";
 import { loadActiveMonthUploads } from "@/lib/billing/month-files-server";
 import { amountForDb, hasFractionalQuantities } from "@/lib/billing/amounts";
 import {
@@ -34,7 +39,8 @@ import {
 } from "@/lib/billing/server";
 import { compareContracts, type CompareSummary } from "@/lib/billing/compare";
 import { formatVnDate } from "@/lib/billing/dates";
-import type { Period } from "@/lib/billing/types";
+import type { ContractConfig, Period } from "@/lib/billing/types";
+import type { BillingContract } from "@/lib/db/types";
 import { SHOW_DEMO_COOKIE } from "@/lib/billing/queries";
 import type { FormState } from "@/app/actions/auth";
 import { thrownError, userError } from "@/lib/errors/user-error-server";
@@ -167,16 +173,21 @@ export async function computeRent(
     return { error: await thrownError(e, t("errComputeFailed")) };
   }
 
-  let uploads: { id: string; storage_path: string; file_name: string }[];
+  let uploads: CalcUpload[];
+  const fileWarnings: string[] = [];
   if (input.source === "months") {
     let pick;
     try {
-      pick = pickMonthFiles(period, await loadActiveMonthUploads(supabase, monthsCovering(period)));
+      // The months next to the period too: a voucher dated in the period may
+      // be posted (and listed by MISA) in the month after it (A7).
+      const months = [...monthsCovering(period), ...lagMonths(period, MAX_DATE_LAG_DAYS)];
+      pick = pickMonthFilesWithLag(period, await loadActiveMonthUploads(supabase, months), MAX_DATE_LAG_DAYS);
     } catch (e) {
       // loadActiveMonthUploads rethrows database errors: never shown as is.
       return { error: await thrownError(e) };
     }
     if (pick.error) return { error: pick.error, contractId };
+    if (pick.lagWarning) fileWarnings.push(pick.lagWarning);
     uploads = pick.files.map((f) => ({ id: f.upload_id, storage_path: f.storage_path, file_name: f.file_name }));
   } else {
     const { data } = await supabase
@@ -188,6 +199,48 @@ export async function computeRent(
     }
     uploads = [...data].sort((a, b) => (a.file_from < b.file_from ? -1 : 1));
   }
+
+  const saved = await computeAndSave(supabase, user.id, {
+    contract,
+    config,
+    period,
+    month,
+    uploads,
+    fileWarnings,
+    logMetadata: { source: input.source },
+  });
+  if (!("id" in saved)) return saved;
+  revalidateBilling();
+  redirect(`/billing/calculations/${saved.id}`);
+}
+
+type CalcUpload = { id: string; storage_path: string; file_name: string };
+type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Compute a contract's rent on the given MISA files and save it as a new
+ * draft: by Ngày chứng từ (A7) with the contract's current manual voucher
+ * dates (A2) and day rule (A3), all recorded on the row so the verify script
+ * can recompute it. Used by computeRent and by every voucher-date change (which recomputes
+ * on the same files). Returns the new id, or a ComputeState to show.
+ */
+async function computeAndSave(
+  supabase: SupabaseServer,
+  userId: string,
+  args: {
+    contract: BillingContract;
+    config: ContractConfig;
+    period: Period;
+    month: string | null;
+    uploads: CalcUpload[];
+    /** Warnings about the files themselves (missing lag month), shown first. */
+    fileWarnings: string[];
+    logMetadata: Record<string, unknown>;
+  },
+): Promise<{ id: string } | ComputeState> {
+  const t = await getTranslations("Billing");
+  const { contract, config, period, month, uploads } = args;
+  const contractId = contract.id;
   const uploadIds = uploads.map((u) => u.id);
 
   const { data: rangeRows } = await supabase
@@ -195,6 +248,14 @@ export async function computeRent(
     .select("date_from, date_to, reason, contract_id")
     .or(`contract_id.is.null,contract_id.eq.${contractId}`);
   const excludedRanges = rangesForPeriod(rangeRows ?? [], period);
+
+  const dayRules = dayRulesOf(contract);
+  let overrides: VoucherOverride[];
+  try {
+    overrides = await loadVoucherOverrides(supabase, contractId);
+  } catch (e) {
+    return { error: await thrownError(e), contractId };
+  }
 
   let result;
   try {
@@ -207,11 +268,11 @@ export async function computeRent(
         contractId,
       };
     }
-    result = computeRentFromLedger(ledger, config, period, excludedRanges);
+    result = computeRentWithDates(ledger, config, period, { excludedRanges, basis: "document", overrides, dayRules });
     // Stored at 4 decimals (numeric(20,4)); keep the saved result consistent.
     result.totalAmount = Number(amountForDb(result.totalAmount));
     // Surface file-level warnings for this warehouse next to the engine's own.
-    result.warnings.unshift(...warningsForWarehouse(ledger.warnings, contract.misa_kho));
+    result.warnings.unshift(...args.fileWarnings, ...warningsForWarehouse(ledger.warnings, contract.misa_kho));
   } catch (e) {
     // BillingError / MisaParseError / merge errors carry a Vietnamese message
     // meant for the user; anything else (Storage download, runtime) is logged
@@ -231,7 +292,11 @@ export async function computeRent(
       excluded_ranges: excludedRanges,
       total_amount: amountForDb(result.totalAmount),
       result,
-      created_by: user.id,
+      date_basis: "document",
+      voucher_overrides: overrides,
+      count_delivery_day: dayRules.countDeliveryDay,
+      count_return_day: dayRules.countReturnDay,
+      created_by: userId,
     })
     .select("id")
     .single();
@@ -246,12 +311,11 @@ export async function computeRent(
       month,
       from: period.from,
       to: period.to,
-      source: input.source,
+      ...args.logMetadata,
       total: result.totalAmount,
     },
   });
-  revalidateBilling();
-  redirect(`/billing/calculations/${saved.id}`);
+  return { id: saved.id };
 }
 
 /** Lock a draft as the confirmed calculation for its contract + period. */
@@ -362,6 +426,214 @@ export async function deleteDraftCalculation(
 }
 
 // ---------------------------------------------------------------------------
+// Manual voucher dates (A2)
+// ---------------------------------------------------------------------------
+
+/** The calculation a voucher date is changed from, when it allows it. */
+async function calcForVoucherDate(supabase: SupabaseServer, calcId: string) {
+  const t = await getTranslations("Billing");
+  const { data: calc } = await supabase
+    .from("billing_rent_calculations")
+    .select("id, contract_id, period_month, period_from, period_to, upload_ids, status, is_demo, date_basis")
+    .eq("id", calcId)
+    .maybeSingle();
+  if (!calc) return { error: t("errNotFound") };
+  if (calc.status === "voided") return { error: t("errVoucherDateVoided") };
+  if (calc.is_demo) return { error: t("errVoucherDateDemo") };
+  // Older calculations went by posting date: the voucher key would not match.
+  if (calc.date_basis !== "document") return { error: t("errVoucherDateOldBasis") };
+  return { calc };
+}
+
+/** Confirmed periods of the contract (a voucher date inside one is locked). */
+async function confirmedPeriods(supabase: SupabaseServer, contractId: string) {
+  const { data, error } = await supabase
+    .from("billing_rent_calculations")
+    .select("period_from, period_to")
+    .eq("contract_id", contractId)
+    .eq("status", "confirmed")
+    .not("period_month", "is", null);
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+/**
+ * Recalculate a calculation on the same MISA files and period, with the
+ * contract's current voucher dates: a new draft (the old one is kept).
+ */
+async function recomputeFrom(
+  supabase: SupabaseServer,
+  userId: string,
+  calc: { id: string; contract_id: string; period_month: string | null; period_from: string; period_to: string; upload_ids: string[] },
+): Promise<{ id: string } | ComputeState> {
+  const t = await getTranslations("Billing");
+  const loaded = await loadContract(supabase, calc.contract_id);
+  if (!loaded) return { error: t("errContractNotFound") };
+  if (!loaded.config) return { error: loaded.configError };
+  const { data: ups } = await supabase
+    .from("billing_misa_uploads")
+    .select("id, storage_path, file_name, file_from")
+    .in("id", calc.upload_ids);
+  if (!ups || ups.length !== calc.upload_ids.length) return { error: t("errUploadNotFound") };
+  return computeAndSave(supabase, userId, {
+    contract: loaded.contract,
+    config: loaded.config,
+    period: { from: calc.period_from, to: calc.period_to },
+    month: calc.period_month,
+    uploads: [...ups].sort((a, b) => (a.file_from < b.file_from ? -1 : 1)),
+    fileWarnings: [],
+    logMetadata: { source: "voucher_date", from_calculation: calc.id },
+  });
+}
+
+/**
+ * Set (or change) the manual date of one voucher from a calculation, then
+ * recalculate into a new draft and open it. Locked when the voucher's old or
+ * new date is in a confirmed period (also enforced by a trigger, 0048).
+ */
+export async function saveVoucherDate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireBillingUser();
+  const t = await getTranslations("Billing");
+  const parsed = voucherDateSchema.safeParse({
+    calc_id: formData.get("calc_id"),
+    so_ct: formData.get("so_ct"),
+    original_date: formData.get("original_date"),
+    direction: formData.get("direction"),
+    charge_date: formData.get("charge_date"),
+    note: formData.get("note"),
+  });
+  if (!parsed.success) {
+    const tv = await getTranslations("Validation");
+    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
+  }
+  const v = parsed.data;
+  const supabase = await createClient();
+  const found = await calcForVoucherDate(supabase, v.calc_id);
+  if (!found.calc) return { error: found.error };
+  const calc = found.calc;
+
+  const { data: contractRow } = await supabase
+    .from("billing_contracts")
+    .select("count_delivery_day, count_return_day")
+    .eq("id", calc.contract_id)
+    .maybeSingle();
+  if (!contractRow) return { error: t("errContractNotFound") };
+  const problem = checkVoucherDate({
+    period: { from: calc.period_from, to: calc.period_to },
+    originalDate: v.original_date,
+    direction: v.direction,
+    chargeDate: v.charge_date,
+    // The new draft is computed with the contract's current day rule (A3).
+    ruleDate: dayRuleDate(v.original_date, v.direction === "giao" ? 1 : -1, dayRulesOf(contractRow)),
+  });
+  if (problem === "outsidePeriod") {
+    return {
+      fieldErrors: {
+        charge_date: [t("errVoucherDateOutside", { from: formatVnDate(calc.period_from), to: formatVnDate(calc.period_to) })],
+      },
+    };
+  }
+  if (problem === "sameAsOriginal") return { fieldErrors: { charge_date: [t("errVoucherDateSame")] } };
+  if (problem === "onVoucherDate") return { fieldErrors: { charge_date: [t("errVoucherDateOnVoucher")] } };
+  const newDate = newDateFor(v.direction, v.charge_date);
+
+  try {
+    const { data: existing } = await supabase
+      .from("billing_voucher_overrides")
+      .select("new_date")
+      .eq("contract_id", calc.contract_id)
+      .eq("so_ct", v.so_ct)
+      .eq("original_date", v.original_date)
+      .maybeSingle();
+    const dates = [v.original_date, newDate, ...(existing ? [existing.new_date] : [])];
+    if (lockedByConfirmed(await confirmedPeriods(supabase, calc.contract_id), dates)) {
+      return { error: t("errVoucherDateLocked") };
+    }
+  } catch (e) {
+    return { error: await thrownError(e) };
+  }
+
+  const { error } = await supabase.from("billing_voucher_overrides").upsert(
+    {
+      contract_id: calc.contract_id,
+      so_ct: v.so_ct,
+      original_date: v.original_date,
+      new_date: newDate,
+      direction: v.direction,
+      note: v.note,
+      updated_by: user.id,
+    },
+    { onConflict: "contract_id,so_ct,original_date" },
+  );
+  if (error) return { error: await userError(error) };
+  await logActivity(supabase, {
+    action: "billing.voucher_date_set",
+    entityType: "billing_contract",
+    entityId: calc.contract_id,
+    metadata: { so_ct: v.so_ct, original_date: v.original_date, new_date: newDate, direction: v.direction, note: v.note, calculation: calc.id },
+  });
+
+  const saved = await recomputeFrom(supabase, user.id, calc);
+  revalidateBilling();
+  if (!("id" in saved)) return { error: t("errVoucherDateSavedNotComputed", { reason: saved.error ?? "" }) };
+  redirect(`/billing/calculations/${saved.id}`);
+}
+
+/** Remove the manual date of one voucher, then recalculate into a new draft. */
+export async function deleteVoucherDate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireBillingUser();
+  const t = await getTranslations("Billing");
+  const parsed = voucherDateDeleteSchema.safeParse({
+    calc_id: formData.get("calc_id"),
+    so_ct: formData.get("so_ct"),
+    original_date: formData.get("original_date"),
+  });
+  if (!parsed.success) return { error: t("errNotFound") };
+  const v = parsed.data;
+  const supabase = await createClient();
+  const found = await calcForVoucherDate(supabase, v.calc_id);
+  if (!found.calc) return { error: found.error };
+  const calc = found.calc;
+
+  const { data: existing } = await supabase
+    .from("billing_voucher_overrides")
+    .select("new_date")
+    .eq("contract_id", calc.contract_id)
+    .eq("so_ct", v.so_ct)
+    .eq("original_date", v.original_date)
+    .maybeSingle();
+  if (!existing) return { error: t("errNotFound") };
+  try {
+    if (lockedByConfirmed(await confirmedPeriods(supabase, calc.contract_id), [v.original_date, existing.new_date])) {
+      return { error: t("errVoucherDateLocked") };
+    }
+  } catch (e) {
+    return { error: await thrownError(e) };
+  }
+
+  const { data, error } = await supabase
+    .from("billing_voucher_overrides")
+    .delete()
+    .eq("contract_id", calc.contract_id)
+    .eq("so_ct", v.so_ct)
+    .eq("original_date", v.original_date)
+    .select("id");
+  if (error) return { error: await userError(error) };
+  if (!data || data.length === 0) return { error: t("errNotFound") };
+  await logActivity(supabase, {
+    action: "billing.voucher_date_removed",
+    entityType: "billing_contract",
+    entityId: calc.contract_id,
+    metadata: { so_ct: v.so_ct, original_date: v.original_date, calculation: calc.id },
+  });
+
+  const saved = await recomputeFrom(supabase, user.id, calc);
+  revalidateBilling();
+  if (!("id" in saved)) return { error: t("errVoucherDateSavedNotComputed", { reason: saved.error ?? "" }) };
+  redirect(`/billing/calculations/${saved.id}`);
+}
+
+// ---------------------------------------------------------------------------
 // Contracts
 // ---------------------------------------------------------------------------
 
@@ -375,6 +647,8 @@ function parseContractForm(formData: FormData) {
     misa_kho_name: formData.get("misa_kho_name") ?? "",
     period_start_day: formData.get("period_start_day") ?? 26,
     contract_start: formData.get("contract_start") ?? "",
+    count_delivery_day: formData.get("count_delivery_day") === "on",
+    count_return_day: formData.get("count_return_day") === "on",
     active: formData.get("active") !== "off",
   });
 }
@@ -447,7 +721,11 @@ export async function updateBillingContract(
     action: "billing.contract_updated",
     entityType: "billing_contract",
     entityId: id,
-    metadata: { code: parsed.data.code },
+    metadata: {
+      code: parsed.data.code,
+      count_delivery_day: parsed.data.count_delivery_day,
+      count_return_day: parsed.data.count_return_day,
+    },
   });
   revalidateBilling();
   return { success: t("contractSaved") };

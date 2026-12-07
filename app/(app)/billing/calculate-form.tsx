@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Plus } from "lucide
 import { computeRent, type ComputeState } from "@/app/actions/billing";
 import { formatVnDate } from "@/lib/billing/dates";
 import { formatBillingMonth, overlapsPeriod, suggestUploads } from "@/lib/billing/periods";
-import { pickMonthFiles } from "@/lib/billing/month-files";
+import { MAX_DATE_LAG_DAYS, pickMonthFilesWithLag } from "@/lib/billing/month-files";
 import { matchContractMonth, presetPeriodFor, type PresetMonths } from "@/lib/billing/period-presets";
 import type { Period } from "@/lib/billing/types";
 import { Alert } from "@/components/ui/alert";
@@ -120,7 +120,7 @@ export function CalculateForm({
     periodMonth = contract ? matchContractMonth(period, contract) : null;
   }
 
-  const pick = period ? pickMonthFiles(period, monthFiles) : null;
+  const pick = period ? pickMonthFilesWithLag(period, monthFiles, MAX_DATE_LAG_DAYS) : null;
 
   // Legacy fallback: files overlapping the period, re-suggested whenever the
   // period or the list changes (adjusted during render, not in an effect).
@@ -329,10 +329,18 @@ export function CalculateForm({
                 </p>
               </Alert>
             ) : (
-              <p className="flex items-start gap-1.5 text-xs text-green-700">
-                <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-                {t("monthFilesComplete", { count: pick.files.length })}
-              </p>
+              <>
+                <p className="flex items-start gap-1.5 text-xs text-green-700">
+                  <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+                  {t("monthFilesComplete", { count: pick.files.length })}
+                </p>
+                {pick.lagMissing.length > 0 && (
+                  <p className="flex items-start gap-1.5 text-xs text-amber-800">
+                    <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+                    {t("lagMonthMissing", { months: pick.lagMissing.map(formatBillingMonth).join(", ") })}
+                  </p>
+                )}
+              </>
             )}
           </>
         ) : null}

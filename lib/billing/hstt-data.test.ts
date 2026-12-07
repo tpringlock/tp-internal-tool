@@ -111,6 +111,29 @@ describe("confirmedDebts + openingDebtInfo", () => {
     expect(confirmed).toEqual([{ month: "2026-09", afterTax: 117_800_000, paid: 50_000_000, openingOverride: null }]);
   });
 
+  it("leaves calculations over a custom date range out of the debt chain (A4)", () => {
+    const withRange = confirmedDebts({
+      vatPercent: 8,
+      calcs: [
+        { period_month: "2026-09", period_from: "2026-08-26", total_amount: "100000000.0000" },
+        // A range starting on the period's first day: same period_from, no month.
+        { period_month: null, period_from: "2026-08-26", total_amount: "40000000.0000" },
+      ],
+      inputs: [
+        {
+          period_from: "2026-08-26",
+          paid_in_period: 50_000_000,
+          opening_debt_override: null,
+          transport: [{ trips: 2, unit_price: 5_000_000, charge_mode: "now" }],
+          deductions: [{ amount: 1_000_000 }],
+        },
+      ],
+    });
+    expect(withRange).toEqual(confirmed);
+    const t10 = (c: typeof confirmed) => openingDebtInfo({ month: "2026-10", override: null, opening, confirmed: c });
+    expect(t10(withRange)).toEqual(t10(confirmed));
+  });
+
   it("starts the chain after the opening month even when that month is confirmed on the web", () => {
     const withT08 = [
       { month: "2026-08", afterTax: 892_450_357, paid: 1_550_000_000, openingOverride: 3_565_941_763 },
@@ -176,8 +199,18 @@ describe("hsttMissing", () => {
   it("only allows confirmed billing-month calculations of real contracts", () => {
     expect(hsttMissing({ ...ok, calcStatus: "draft" }).map((m) => m.key)).toEqual(["notConfirmed"]);
     expect(hsttMissing({ ...ok, calcStatus: "voided" }).map((m) => m.key)).toEqual(["notConfirmed"]);
-    expect(hsttMissing({ ...ok, periodMonth: null }).map((m) => m.key)).toContain("notMonth");
     expect(hsttMissing({ ...ok, isDemo: true }).map((m) => m.key)).toContain("demo");
+  });
+
+  it("allows a custom date range (A4): never confirmed, outside the debt chain", () => {
+    const range = { ...ok, periodMonth: null, calcStatus: "draft" as const, openingValue: null };
+    expect(hsttMissing({ ...range, openingSource: { kind: "missing", month: null } })).toEqual([]);
+    expect(hsttMissing({ ...range, calcStatus: "voided" }).map((m) => m.key)).toEqual(["voided"]);
+    expect(hsttMissing({ ...range, isDemo: true }).map((m) => m.key)).toEqual(["demo"]);
+    // Party data is still needed.
+    expect(hsttMissing({ ...range, customer: null }).map((m) => m.key)).toEqual(["customer"]);
+    // A range inside months done by hand is not one of those months.
+    expect(hsttMissing({ ...range, openingMonth: "2026-08" })).toEqual([]);
   });
 
   it("lists every missing piece of data", () => {

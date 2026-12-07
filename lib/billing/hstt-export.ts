@@ -36,7 +36,7 @@ import {
   type XncnLedger,
 } from "./hstt-ledger";
 import { HsttTemplateError, cellText, eachMasterCell, inspectWorkbook, quoteSheet, readMarkers } from "./hstt-template";
-import { canCuText, dmy, hsttFileName, monthLabel } from "./hstt-text";
+import { RANGE_NOTE, canCuText, dmy, hsttFileName, monthLabel } from "./hstt-text";
 import type { IsoDate, RentItemResult, RentLine } from "./types";
 
 export { canCuText, hsttFileName } from "./hstt-text";
@@ -73,8 +73,12 @@ export type HsttCustomer = Pick<
 >;
 
 export interface HsttInput {
-  /** "YYYY-MM". */
-  month: string;
+  /**
+   * "YYYY-MM"; null for a calculation over a custom date range (A4): no
+   * debt statement, "tháng {{thang}}" becomes "từ ngày … đến ngày …" and
+   * every sheet gets RANGE_NOTE.
+   */
+  month: string | null;
   period: { from: IsoDate; to: IsoDate };
   company: HsttCompany;
   customer: HsttCustomer;
@@ -131,7 +135,8 @@ export class HsttDebtFormMissingError extends Error {
 export interface HsttResult {
   buffer: Buffer;
   totals: HsttTotals;
-  closingDebt: number;
+  /** Null for a custom date range (outside the debt chain, A4). */
+  closingDebt: number | null;
   fileName: string;
 }
 
@@ -141,6 +146,22 @@ const excelDate = (iso: IsoDate) => new Date(Date.UTC(+iso.slice(0, 4), +iso.sli
 
 function exemptNote(days: number, reason: string): string {
   return `Đã giảm ${days} ngày nghỉ${reason.trim() ? ` ${reason.trim()}` : ""}`;
+}
+
+/**
+ * Note of an equipment line (column K): the exempt days, then the manual
+ * date note (A2) or, for a voucher the contract's day rule moved (A3), its
+ * date on the voucher (column D holds the billed date: H = E - D + 1).
+ */
+export function lineNote(l: RentLine, reason: string): string | null {
+  const notes = [
+    l.excludedDays ? exemptNote(l.excludedDays, reason) : "",
+    l.manualDate?.note.trim() ?? "",
+    !l.manualDate && l.dayRule && l.voucherDate
+      ? `Phiếu ngày ${dmy(l.voucherDate)}, ${l.dayRule === "next-day-delivery" ? "không tính ngày giao" : "tính cả ngày trả"}`
+      : "",
+  ].filter(Boolean);
+  return notes.length > 0 ? notes.join("; ") : null;
 }
 
 // ───────────── Row rebuilding ─────────────
@@ -268,7 +289,7 @@ interface TableRows {
 function lineValues(l: RentLine, r: number, reason: string, withMoney: boolean): Values {
   const opening = l.kind === "ton-dau-ky";
   const h = `E${r}-D${r}+1${l.excludedDays ? `-${l.excludedDays}` : ""}`;
-  const note = l.excludedDays ? exemptNote(l.excludedDays, reason) : null;
+  const note = lineNote(l, reason);
   const v: Values = {
     D: excelDate(l.date),
     E: excelDate(l.endDate),
@@ -494,6 +515,83 @@ function fillPlaceholders(
   return wrapped;
 }
 
+// ───────────── Custom date range (A4) ─────────────
+
+const MONTH_WORDS: [RegExp, string][] = [
+  [/THÁNG\s+\{\{thang\}\}/g, "TỪ NGÀY {{ky.tu}} ĐẾN NGÀY {{ky.den}}"],
+  [/Tháng\s+\{\{thang\}\}/g, "Từ ngày {{ky.tu}} đến ngày {{ky.den}}"],
+  [/tháng\s+\{\{thang\}\}/g, "từ ngày {{ky.tu}} đến ngày {{ky.den}}"],
+];
+
+/**
+ * A custom date range has no billing month: "Tháng {{thang}}" (titles, "Căn
+ * cứ … tháng {{thang}}") becomes "Từ ngày {{ky.tu}} đến ngày {{ky.den}}",
+ * filled like any placeholder afterwards. A {{thang}} left alone (other
+ * wording, split across rich-text runs) gets "dd/mm/yyyy – dd/mm/yyyy".
+ */
+function rewriteMonthForRange(ws: ExcelJS.Worksheet): void {
+  const fix = (s: string) => MONTH_WORDS.reduce((acc, [re, to]) => acc.replace(re, to), s);
+  eachMasterCell(ws, (cell) => {
+    const str = cellText(cell.value);
+    if (str === null || !str.includes("{{thang}}")) return;
+    if (typeof cell.value === "string") cell.value = fix(cell.value);
+    else {
+      const rich = cell.value as ExcelJS.CellRichTextValue;
+      cell.value = { richText: rich.richText.map((run) => ({ ...run, text: fix(run.text) })) };
+    }
+  });
+}
+
+/** Number of a column letter ("A" = 1). */
+const colNumber = (letters: string) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+
+/**
+ * Write RANGE_NOTE on the first empty row within 3 rows under the sheet's
+ * title (the largest font in its first 20 rows), small italic over the
+ * title's columns: an empty row already merged from the title's first column
+ * is used as it is, an unmerged one is merged like the title. In the
+ * standard template that is the blank row under "Tháng …" (Giá trị, Khối
+ * lượng) or under "GIẤY ĐỀ NGHỊ THANH TOÁN". A template with no such row gets
+ * it in the page header instead. Returns where it went (tests).
+ */
+export function addRangeNote(ws: ExcelJS.Worksheet): string {
+  let title: ExcelJS.Cell | null = null;
+  eachMasterCell(ws, (cell) => {
+    if (Number(cell.row) > 20 || !cellText(cell.value)?.trim()) return;
+    if (!title || (cell.font?.size ?? 11) > (title.font?.size ?? 11)) title = cell;
+  });
+  const merges = ((ws.model as { merges?: string[] }).merges ?? []).flatMap((m) => {
+    const x = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m);
+    return x ? [{ c1: colNumber(x[1]), r1: Number(x[2]), c2: colNumber(x[3]), r2: Number(x[4]) }] : [];
+  });
+  const t = title as ExcelJS.Cell | null;
+  if (t) {
+    const own = merges.find((m) => m.r1 === Number(t.row) && m.c1 === Number(t.col));
+    const from = Number(t.col);
+    const to = own ? own.c2 : from;
+    for (let r = Number(t.row) + 1; r <= Number(t.row) + 3; r++) {
+      let empty = true;
+      ws.getRow(r).eachCell({ includeEmpty: false }, (c) => {
+        if (Number(c.col) !== LAST_COL && c.value !== null && c.value !== "") empty = false;
+      });
+      const onRow = merges.filter((m) => m.r1 <= r && r <= m.r2);
+      const usable = empty && (onRow.length === 0 || onRow.some((m) => m.r1 === r && m.c1 === from));
+      if (!usable) continue;
+      const merged = onRow.find((m) => m.c1 === from);
+      if (!merged && to > from) ws.mergeCells(r, from, r, to);
+      const wide = merged ? merged.c2 > from : to > from;
+      const cell = ws.getCell(r, from);
+      cell.value = RANGE_NOTE;
+      cell.font = { name: t.font?.name ?? "Times New Roman", size: 11, italic: true };
+      cell.alignment = { horizontal: wide ? "center" : (t.alignment?.horizontal ?? "left"), vertical: "middle" };
+      return cell.address;
+    }
+  }
+  const hf = ws.headerFooter ?? {};
+  ws.headerFooter = { ...hf, oddHeader: `${hf.oddHeader ?? ""}&R&I${RANGE_NOTE}` };
+  return "header";
+}
+
 // ───────────── Row heights of wrapped text ─────────────
 
 interface WrappedCell {
@@ -599,7 +697,17 @@ export async function buildHstt(
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
   for (const ws of guides) wb.removeWorksheet(ws.id);
-  if (options.debtForm) {
+  const range = input.month === null;
+  if (range) {
+    // Outside the debt chain: no debt statement at all.
+    for (const role of ["dccn", "xncn"] as const) {
+      const ws = roles.get(role);
+      if (ws) {
+        wb.removeWorksheet(ws.id);
+        roles.delete(role);
+      }
+    }
+  } else if (options.debtForm) {
     const other: DebtForm = options.debtForm === "xncn" ? "dccn" : "xncn";
     const dropped = roles.get(other);
     if (!roles.has(options.debtForm) && dropped) throw new HsttDebtFormMissingError(options.debtForm);
@@ -614,13 +722,14 @@ export async function buildHstt(
   const giaTri = sheet("gia-tri");
   const khoiLuong = sheet("khoi-luong");
 
+  if (range) for (const ws of roles.values()) rewriteMonthForRange(ws);
   const afterRow = giaTri ? fillGiaTri(giaTri, input, totals) : null;
   if (khoiLuong) fillKhoiLuong(khoiLuong, input);
 
   const { company: b, customer: a } = input;
   const text: Record<string, string> = {
-    thang: monthLabel(input.month),
-    nam: input.month.slice(0, 4),
+    thang: input.month ? monthLabel(input.month) : `${dmy(input.period.from)} – ${dmy(input.period.to)}`,
+    nam: (input.month ?? input.period.to).slice(0, 4),
     "ky.tu": dmy(input.period.from),
     "ky.den": dmy(input.period.to),
     can_cu_hd: canCuText(input),
@@ -675,7 +784,7 @@ export async function buildHstt(
       ? { ...cells, "cn.no_cuoi_ky": { formula: `${noDau}+${phatSinh}-${thanhToan}`, result: closing } }
       : cells;
 
-  if (xncn) {
+  if (xncn && input.month) {
     const ledger = xncnLedger({
       month: input.month,
       advances: input.debt.advances.map((amount, i) => ({ date: input.debt.advanceDates?.[i] ?? null, amount })),
@@ -706,6 +815,8 @@ export async function buildHstt(
     dccn.getCell(`I${rowsOf(tamUng)[0]}`).value = input.debt.advancesNote.trim();
   }
 
+  if (range) for (const ws of filled) addRangeNote(ws);
+
   for (const ws of filled) {
     const z = ws.getColumn(LAST_COL);
     z.eachCell({ includeEmpty: false }, (cell) => {
@@ -719,7 +830,7 @@ export async function buildHstt(
   return {
     buffer: Buffer.from(out as ArrayBuffer),
     totals,
-    closingDebt: closing,
-    fileName: hsttFileName(input.month, input.customer.ten_rut_gon || input.customer.ten_in_hoa),
+    closingDebt: range ? null : closing,
+    fileName: hsttFileName(input.month, input.customer.ten_rut_gon || input.customer.ten_in_hoa, input.period),
   };
 }

@@ -44,30 +44,42 @@ export default async function BillingContractPage({
     .maybeSingle();
   if (!contract) notFound();
 
-  const [{ data: lines }, { catalog }, { data: ranges }, { data: calcs }, { data: presets }, { data: presetLink }] =
-    await Promise.all([
-      supabase
-        .from("billing_price_lines")
-        .select("*")
-        .eq("contract_id", id)
-        .order("sort_order")
-        .order("ma_vt"),
-      loadActiveCatalog(supabase, { fill: false }),
-      supabase
-        .from("billing_excluded_ranges")
-        .select("*")
-        .eq("contract_id", id)
-        .order("date_from", { ascending: false }),
-      supabase
-        .from("billing_rent_calculations")
-        .select("id, contract_id, period_month, period_from, period_to, total_amount, status, created_at, created_by")
-        .eq("contract_id", id)
-        .order("period_from", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(12),
-      supabase.from("billing_period_presets").select("id, name, active").order("sort_order").order("name"),
-      supabase.from("billing_contract_period_presets").select("preset_id").eq("contract_id", id).maybeSingle(),
-    ]);
+  const [
+    { data: lines },
+    { catalog },
+    { data: ranges },
+    { data: calcs },
+    { data: presets },
+    { data: presetLink },
+    { count: confirmedCount },
+  ] = await Promise.all([
+    supabase
+      .from("billing_price_lines")
+      .select("*")
+      .eq("contract_id", id)
+      .order("sort_order")
+      .order("ma_vt"),
+    loadActiveCatalog(supabase, { fill: false }),
+    supabase
+      .from("billing_excluded_ranges")
+      .select("*")
+      .eq("contract_id", id)
+      .order("date_from", { ascending: false }),
+    supabase
+      .from("billing_rent_calculations")
+      .select("id, contract_id, period_month, period_from, period_to, total_amount, status, created_at, created_by")
+      .eq("contract_id", id)
+      .order("period_from", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(12),
+    supabase.from("billing_period_presets").select("id, name, active").order("sort_order").order("name"),
+    supabase.from("billing_contract_period_presets").select("preset_id").eq("contract_id", id).maybeSingle(),
+    supabase
+      .from("billing_rent_calculations")
+      .select("id", { count: "exact", head: true })
+      .eq("contract_id", id)
+      .eq("status", "confirmed"),
+  ]);
   const names = await getProfileNames(supabase, (calcs ?? []).map((c) => c.created_by));
 
   return (
@@ -171,7 +183,7 @@ export default async function BillingContractPage({
             <CardTitle>{t("contractInfo")}</CardTitle>
           </CardHeader>
           <CardBody>
-            <ContractForm contract={contract} readOnly={!canEdit} />
+            <ContractForm contract={contract} readOnly={!canEdit} hasConfirmed={(confirmedCount ?? 0) > 0} />
           </CardBody>
           {presets && presets.length > 0 && (
             <CardBody className="border-t border-slate-100">

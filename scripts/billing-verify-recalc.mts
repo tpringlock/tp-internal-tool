@@ -2,7 +2,10 @@
  * READ-ONLY check for the phase-1 cutover (0037): recalculate every saved
  * calculation of a REAL contract (not voided) from the price data in the
  * database, on exactly the MISA files and period it used, and compare with
- * the stored result line by line.
+ * the stored result line by line. Each calculation is recomputed the way it
+ * was made: by Ngày hạch toán (date_basis 'posting', every row before 0048)
+ * or Ngày chứng từ, with the manual voucher dates and the day rule it
+ * stored (A7, A2, A3).
  *
  *   npx tsx scripts/billing-verify-recalc.mts --project=<ref> [--source=price-lines|items]
  *
@@ -19,7 +22,8 @@ import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { amountForDb } from "../lib/billing/amounts";
 import { toContractConfig } from "../lib/billing/contract-config";
-import { computeRentFromLedger } from "../lib/billing/engine";
+import { computeRentWithDates, type DateBasis, type VoucherOverride } from "../lib/billing/ledger-dates";
+import { dayRulesOf } from "../lib/billing/day-rules";
 import { warningsForWarehouse } from "../lib/billing/ledger-checks";
 import { mergeLedgers } from "../lib/billing/merge-ledgers";
 import { parseMisaLedger } from "../lib/billing/misa-parser";
@@ -58,7 +62,8 @@ async function must<T>(
 
 const calcs = await must(
   db.from("billing_rent_calculations")
-    .select("id, contract_id, period_month, period_from, period_to, upload_ids, contract_snapshot, excluded_ranges, total_amount, result, status, is_demo, created_at")
+    // "*": works before 0048 too (no date_basis column = posting date).
+    .select("*")
     .neq("status", "voided")
     .eq("is_demo", false)
     .order("created_at"),
@@ -104,7 +109,15 @@ for (const calc of calcs) {
     const config = await configFor(calc.contract_id);
     const ledger = await ledgerFor(calc.upload_ids);
     const period = { from: calc.period_from, to: calc.period_to };
-    const result: RentResult = computeRentFromLedger(ledger, config, period, calc.excluded_ranges);
+    const basis: DateBasis = calc.date_basis ?? "posting";
+    const overrides: VoucherOverride[] = calc.voucher_overrides ?? [];
+    const result: RentResult = computeRentWithDates(ledger, config, period, {
+      excludedRanges: calc.excluded_ranges,
+      basis,
+      overrides,
+      // A3: the day rule the calculation was made with (none before 0048 = the default).
+      dayRules: dayRulesOf(calc),
+    });
     result.totalAmount = Number(amountForDb(result.totalAmount));
     result.warnings.unshift(...warningsForWarehouse(ledger.warnings, config.misaKho));
 

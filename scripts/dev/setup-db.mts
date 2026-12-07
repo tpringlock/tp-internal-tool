@@ -3,6 +3,7 @@
  *
  *   npx tsx scripts/dev/setup-db.mts            # apply every pending migration
  *   npx tsx scripts/dev/setup-db.mts --dry-run  # only list them
+ *   npx tsx scripts/dev/setup-db.mts --yes      # no confirmation prompt (agent runs)
  *
  * Needs DEV_DATABASE_URL (the dev project's Postgres connection string, from
  * Supabase -> Project Settings -> Database) in the environment or .env.dev.
@@ -36,14 +37,16 @@ if (appRef && appRef !== target.ref) {
 }
 
 const dryRun = process.argv.includes("--dry-run");
+// The Supabase CLI won't prompt when run by an agent: --yes is the user's go-ahead.
+const yes = process.argv.includes("--yes") ? ["--yes"] : [];
 console.log(`Database dev: ${target.ref}${dryRun ? " (chỉ liệt kê, không ghi)" : ""}`);
-const res = spawnSync("npx", ["supabase", "db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : [])], {
+const res = spawnSync("npx", ["supabase", "db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : yes)], {
   stdio: "inherit",
 });
 if (res.status !== 0 || dryRun) process.exit(res.status ?? 1);
 
 console.log("\nCấp quyền truy cập bảng cho API (supabase/dev/grant-api-access.sql)…");
-const grants = spawnSync("npx", ["supabase", "db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql"], {
+const grants = spawnSync("npx", ["supabase", "db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql", ...yes], {
   stdio: "inherit",
 });
 process.exit(grants.status ?? 1);

@@ -1,8 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BillingContract, BillingPriceLine, Database } from "@/lib/db/types";
+import { dayRulesOf } from "./day-rules";
 import { loadActiveMonthUploads } from "./month-files-server";
-import { monthsCovering, pickMonthFiles } from "./month-files";
+import { lagMonths, MAX_DATE_LAG_DAYS, monthsCovering, pickMonthFilesWithLag } from "./month-files";
+import type { VoucherOverride } from "./ledger-dates";
 import { presetPeriodFor, type PresetSpec } from "./period-presets";
 import { PriceLinesError, toContractConfigFromLines } from "./price-lines";
 import { contractLabel, getAllPriceLines } from "./queries";
@@ -54,6 +56,8 @@ export interface BillingContractsData {
   contracts: BillingContract[];
   linesBy: Map<string, BillingPriceLine[]>;
   ranges: (RangeRow & { contract_id: string | null })[];
+  /** Manual voucher dates (A2) by contract id. */
+  overridesBy: Map<string, VoucherOverride[]>;
 }
 
 /**
@@ -65,18 +69,33 @@ export async function loadBillingContracts(supabase: Client, includeDemo: boolea
   // All contracts, filtered by the caller: 200+ ids in .in() would make a very long URL.
   let contractQuery = supabase.from("billing_contracts").select("*").order("misa_kho");
   if (!includeDemo) contractQuery = contractQuery.eq("is_demo", false);
-  const [{ data: contracts, error }, realLines, demoLines, { data: rangeRows, error: rangeError }] = await Promise.all([
+  const [
+    { data: contracts, error },
+    realLines,
+    demoLines,
+    { data: rangeRows, error: rangeError },
+    { data: overrideRows, error: overrideError },
+  ] = await Promise.all([
     contractQuery,
     getAllPriceLines(supabase, { demo: false }),
     includeDemo ? getAllPriceLines(supabase, { demo: true }) : Promise.resolve([]),
     supabase.from("billing_excluded_ranges").select("date_from, date_to, reason, contract_id"),
+    supabase.from("billing_voucher_overrides").select("contract_id, so_ct, original_date, new_date, direction, note"),
   ]);
   if (error) throw new Error(error.message);
   if (rangeError) throw new Error(rangeError.message);
+  if (overrideError) throw new Error(overrideError.message);
+  const overridesBy = new Map<string, VoucherOverride[]>();
+  for (const { contract_id, ...o } of overrideRows ?? []) {
+    const list = overridesBy.get(contract_id) ?? [];
+    list.push(o);
+    overridesBy.set(contract_id, list);
+  }
   return {
     contracts: contracts ?? [],
     linesBy: Map.groupBy([...realLines, ...demoLines], (l) => l.contract_id),
     ranges: rangeRows ?? [],
+    overridesBy,
   };
 }
 
@@ -86,14 +105,20 @@ export type PeriodLedger =
 
 /**
  * The merged ledger of the ACTIVE month files covering `period` (oldest
- * first, mergeLedgers). A missing month stops: "Thiếu file tháng ...".
+ * first, mergeLedgers), plus the adjacent months that may hold late vouchers
+ * (A7, as a calculation does; a missing one only adds a warning to the
+ * ledger). A missing month of the period stops: "Thiếu file tháng ...".
+ * Dates are NOT changed here: callers bill by Ngày chứng từ themselves.
  */
 export async function loadPeriodLedger(supabase: Client, period: Period): Promise<PeriodLedger> {
-  const pick = pickMonthFiles(period, await loadActiveMonthUploads(supabase, monthsCovering(period)));
+  const months = [...monthsCovering(period), ...lagMonths(period, MAX_DATE_LAG_DAYS)];
+  const pick = pickMonthFilesWithLag(period, await loadActiveMonthUploads(supabase, months), MAX_DATE_LAG_DAYS);
   if (pick.error) return { ok: false, error: pick.error };
+  const ledger = await loadMergedLedger(pick.files);
+  if (pick.lagWarning) ledger.warnings.unshift(pick.lagWarning);
   return {
     ok: true,
-    ledger: await loadMergedLedger(pick.files),
+    ledger,
     files: pick.files.map(({ month, version, upload_id, file_name }) => ({ month, version, upload_id, file_name })),
   };
 }
@@ -133,6 +158,8 @@ export async function loadReportInput(
       configError,
       period: reportPeriodFor(opts.period, c),
       ranges: data.ranges.filter((r) => r.contract_id === null || r.contract_id === c.id),
+      overrides: data.overridesBy.get(c.id) ?? [],
+      dayRules: dayRulesOf(c),
     };
   });
 

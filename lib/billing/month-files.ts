@@ -1,4 +1,4 @@
-import { formatVnDate } from "./dates";
+import { addDays, formatVnDate } from "./dates";
 import { formatBillingMonth, nextMonth } from "./periods";
 import type { IsoDate, Ledger, Period } from "./types";
 
@@ -132,6 +132,22 @@ export function monthsCovering(period: Period): string[] {
   return out;
 }
 
+/** Agreed maximum gap between Ngày hạch toán and Ngày chứng từ (A7). Client-safe home of the constant. */
+export const MAX_DATE_LAG_DAYS = 14;
+
+/**
+ * Months next to the period that may hold its vouchers when billing by
+ * Ngày chứng từ (A7): a voucher can be posted up to `lagDays` days before or
+ * after its document date, and MISA lists it in the file of its posting
+ * month. Not required: the calculation warns when one is missing.
+ */
+export function lagMonths(period: Period, lagDays: number): string[] {
+  const needed = new Set(monthsCovering(period));
+  return monthsCovering({ from: addDays(period.from, -lagDays), to: addDays(period.to, lagDays) }).filter(
+    (m) => !needed.has(m),
+  );
+}
+
 export interface ActiveMonthFile {
   month: string;
   upload_id: string;
@@ -170,6 +186,55 @@ export function pickMonthFiles<T extends ActiveMonthFile>(period: Period, active
     missing,
     error: missing.length > 0 ? `Thiếu file tháng ${missing.map(formatBillingMonth).join(", ")}.` : null,
   };
+}
+
+export interface LaggedMonthFilePick<T extends ActiveMonthFile = ActiveMonthFile> extends MonthFilePick<T> {
+  /** Required + adjacent lag months that have a file, oldest first (contiguous, for mergeLedgers). */
+  files: T[];
+  /** Lag months (lagMonths) without an active file: late vouchers may be missing. */
+  lagMissing: string[];
+  /** Yellow warning for lagMissing, or null. Never blocks the calculation. */
+  lagWarning: string | null;
+}
+
+/**
+ * pickMonthFiles plus the months next to the period that may hold its late
+ * vouchers (A7, lagMonths). Missing REQUIRED months are still an error;
+ * missing lag months only give a warning. Lag files are added outward from
+ * the period and stop at the first missing month, so the files stay
+ * contiguous.
+ */
+export function pickMonthFilesWithLag<T extends ActiveMonthFile>(
+  period: Period,
+  active: readonly T[],
+  lagDays: number,
+): LaggedMonthFilePick<T> {
+  const pick = pickMonthFiles(period, active);
+  const lag = new Set(lagMonths(period, lagDays));
+  const byMonth = new Map(active.map((f) => [f.month, f]));
+  const before: T[] = [];
+  const after: T[] = [];
+  const first = pick.months[0];
+  const last = pick.months[pick.months.length - 1];
+  for (let m = previousMonthOf(first); lag.has(m) && byMonth.has(m); m = previousMonthOf(m)) before.unshift(byMonth.get(m)!);
+  for (let m = nextMonth(last); lag.has(m) && byMonth.has(m); m = nextMonth(m)) after.push(byMonth.get(m)!);
+  const taken = new Set([...before, ...after].map((f) => f.month));
+  const lagMissing = [...lag].filter((m) => !taken.has(m)).sort();
+  return {
+    ...pick,
+    files: [...before, ...pick.files, ...after],
+    lagMissing,
+    lagWarning:
+      lagMissing.length > 0
+        ? `Chưa có file tháng ${lagMissing.map(formatBillingMonth).join(", ")}: phiếu có ngày chứng từ trong kỳ ` +
+          `nhưng hạch toán sang tháng đó sẽ chưa được tính. Tải file đó lên rồi tính lại.`
+        : null,
+  };
+}
+
+function previousMonthOf(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
 
 export interface SourceFile {
