@@ -87,10 +87,10 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### A3. Cách tính ngày theo hợp đồng
 
-- [ ] Form hợp đồng: thêm 2 ô "Tính ngày giao" (mặc định có) và "Tính ngày trả" (mặc định không). Nếu hợp đồng đã có bản tính xác nhận thì cảnh báo trước khi đổi.
-- [ ] Bản tính lưu lại cách tính ngày đã dùng.
-- [ ] Diễn giải dòng ghi rõ cách tính (ví dụ "tính cả ngày trả").
-- [ ] Test: đủ 4 tổ hợp; phiếu rơi đúng ngày cuối kỳ tự sang kỳ sau và kỳ sau tính đúng.
+- [x] Form hợp đồng: thêm 2 ô "Tính ngày giao" (mặc định có) và "Tính ngày trả" (mặc định không). Nếu hợp đồng đã có bản tính xác nhận thì cảnh báo trước khi đổi.
+- [x] Bản tính lưu lại cách tính ngày đã dùng.
+- [x] Diễn giải dòng ghi rõ cách tính (ví dụ "tính cả ngày trả").
+- [x] Test: đủ 4 tổ hợp; phiếu rơi đúng ngày cuối kỳ tự sang kỳ sau và kỳ sau tính đúng.
 
 ### A4. HSTT theo khoảng ngày tùy chọn
 
@@ -102,7 +102,8 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 ### Kiểm tra và đưa lên (bản 1)
 
 - [x] **(anh)** Duyệt SQL 0048 (07/12/2026).
-- [ ] Chạy 0048 trên DB dev, test toàn bộ trên dev-internal.
+- [x] Chạy 0048 trên DB dev (07/12/2026), test A7 + A2 trên dev-internal (anh xác nhận chạy đúng; khoản lệch 511.333đ là do kế toán chỉnh tay / nhập MISA muộn).
+- [ ] Test A3 trên dev-internal.
 - [ ] Trước khi apply production:
   - chạy các file backup billing;
   - `check-real-contracts.sql` phải đúng mốc trong `CLAUDE.md`.

@@ -108,8 +108,12 @@ export interface RentLine {
   amount: number; // "Thành tiền thuê"
   ref: string;
   explain: string;
-  /** Ngày hạch toán when it differs from `date` (bills by Ngày chứng từ, A7). */
+  /** Date on the voucher when `date` differs from it (day rule A3, manual date A2). */
+  voucherDate?: IsoDate;
+  /** Ngày hạch toán when it differs from the voucher date (bills by Ngày chứng từ, A7). */
   postingDate?: IsoDate;
+  /** The contract's day rule moved this voucher (A3). */
+  dayRule?: "next-day-delivery" | "count-return-day";
   /** Manual date of the voucher (A2): its date before the override and the note. */
   manualDate?: { originalDate: IsoDate; direction: "giao" | "tra"; note: string };
 }

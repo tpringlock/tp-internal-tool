@@ -34,6 +34,7 @@ import { XncnPeriodForm } from "./xncn-period-form";
 import { DebtFlowMenu } from "./debt-flow-menu";
 import { HsttDownload } from "./hstt-download";
 import { RentItemCards, RentSummaryTable } from "../../rent-result-tables";
+import { dayRulesOf } from "@/lib/billing/day-rules";
 
 export default async function CalculationPage({
   params,
@@ -78,6 +79,8 @@ export default async function CalculationPage({
   const { result, contract_snapshot: contract } = calc;
   const sourceFiles = describeSourceFiles(calc.upload_ids, uploads ?? [], monthRows ?? []);
   const monthLabel = calc.period_month ? formatBillingMonth(calc.period_month) : null;
+  // The day rule the calculation was made with (A3; before 0048: the default).
+  const dayRules = dayRulesOf(calc);
   const periodText = {
     from: formatVnDate(calc.period_from),
     to: formatVnDate(calc.period_to),
@@ -131,6 +134,12 @@ export default async function CalculationPage({
           </p>
           <p className="mt-0.5 text-sm text-slate-500">
             {monthLabel ? t("periodRange", periodText) : t("customRangeNote")}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {t("dayRuleSummary", {
+              delivery: dayRules.countDeliveryDay ? "yes" : "no",
+              ret: dayRules.countReturnDay ? "yes" : "no",
+            })}
           </p>
         </div>
 

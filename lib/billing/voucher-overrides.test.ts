@@ -21,6 +21,11 @@ describe("voucher date rules (A2)", () => {
     expect(checkVoucherDate({ ...base, chargeDate: "2026-11-24" })).toBe("sameAsOriginal");
     expect(checkVoucherDate({ period, originalDate: "2026-11-05", direction: "giao", chargeDate: "2026-11-05" })).toBe("sameAsOriginal");
     expect(checkVoucherDate({ period, originalDate: "2026-10-20", direction: "giao", chargeDate: "2026-10-27" })).toBe("outsidePeriod");
+    // Day rule (A3): the contract bills deliveries from the next day.
+    const moved = { period, originalDate: "2026-11-05", direction: "giao" as const, ruleDate: "2026-11-06" };
+    expect(checkVoucherDate({ ...moved, chargeDate: "2026-11-06" })).toBe("sameAsOriginal");
+    expect(checkVoucherDate({ ...moved, chargeDate: "2026-11-05" })).toBe("onVoucherDate");
+    expect(checkVoucherDate({ ...moved, chargeDate: "2026-11-08" })).toBeNull();
   });
 
   it("is locked when one of the dates is in a confirmed period", () => {

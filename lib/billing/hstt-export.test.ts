@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { buildHstt, canCuText, estimateLines, hsttFileName, type HsttInput } from "./hstt-export";
+import { buildHstt, canCuText, estimateLines, hsttFileName, lineNote, type HsttInput } from "./hstt-export";
 import type { RentItemResult, RentLine } from "./types";
 
 // Parses real MISA / Excel files, which is slow on a busy machine: this file
@@ -399,6 +399,40 @@ describe("buildHstt – variants", () => {
     });
     expect(gt.getCell(`J${row}`).value).toBeNull();
     expect(gt.getCell(`K${row}`).value).toBe("Tính cuối kỳ");
+  });
+});
+
+describe("lineNote (column K)", () => {
+  const line: RentLine = {
+    kind: "phat-sinh",
+    date: "2026-11-04",
+    endDate: "2026-11-25",
+    openingQty: null,
+    qty: 7,
+    days: 22,
+    excludedDays: 0,
+    unitPrice: 100,
+    amount: 15400,
+    ref: "G1",
+    explain: "",
+  };
+
+  it("is empty for a plain line", () => {
+    expect(lineNote(line, "")).toBeNull();
+  });
+
+  it("joins the exempt days and the manual date note (A2)", () => {
+    const l = { ...line, excludedDays: 2, manualDate: { originalDate: "2026-11-03", direction: "giao" as const, note: "Khách xin" } };
+    expect(lineNote(l, "Tết")).toBe("Đã giảm 2 ngày nghỉ Tết; Khách xin");
+  });
+
+  it("gives the voucher date of a line the day rule moved (A3)", () => {
+    expect(lineNote({ ...line, voucherDate: "2026-11-03", dayRule: "next-day-delivery" }, "")).toBe(
+      "Phiếu ngày 03/11/2026, không tính ngày giao",
+    );
+    expect(lineNote({ ...line, qty: -2, date: "2026-11-19", voucherDate: "2026-11-18", dayRule: "count-return-day" }, "")).toBe(
+      "Phiếu ngày 18/11/2026, tính cả ngày trả",
+    );
   });
 });
 

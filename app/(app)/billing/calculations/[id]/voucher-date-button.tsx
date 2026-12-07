@@ -24,6 +24,7 @@ export function VoucherDateButton({
   calcId,
   soCt,
   originalDate,
+  engineDate,
   direction,
   period,
   current,
@@ -32,16 +33,18 @@ export function VoucherDateButton({
   soCt: string;
   /** Voucher date before any manual change (Ngày chứng từ). */
   originalDate: IsoDate;
+  /** Date the line is billed on now (manual date, or the contract's day rule, A3). */
+  engineDate: IsoDate;
   direction: VoucherDirection;
   period: Period;
-  /** The manual date already set: engine date + note. */
-  current: { engineDate: IsoDate; note: string } | null;
+  /** The manual date already set (its note). */
+  current: { note: string } | null;
 }) {
   const t = useTranslations("Billing");
   const [open, setOpen] = useState(false);
   const [state, formProps, pending] = useFormAction<FormState>(saveVoucherDate, {});
   const [removeState, removeProps, removing] = useFormAction<FormState>(deleteVoucherDate, {});
-  const defaultCharge = chargeDateFor(direction, current?.engineDate ?? originalDate);
+  const defaultCharge = chargeDateFor(direction, engineDate);
   const label = direction === "giao" ? t("voucherDateFrom") : t("voucherDateThrough");
 
   return (

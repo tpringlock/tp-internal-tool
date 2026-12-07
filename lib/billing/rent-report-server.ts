@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BillingContract, BillingPriceLine, Database } from "@/lib/db/types";
+import { dayRulesOf } from "./day-rules";
 import { loadActiveMonthUploads } from "./month-files-server";
 import { lagMonths, MAX_DATE_LAG_DAYS, monthsCovering, pickMonthFilesWithLag } from "./month-files";
 import type { VoucherOverride } from "./ledger-dates";
@@ -158,6 +159,7 @@ export async function loadReportInput(
       period: reportPeriodFor(opts.period, c),
       ranges: data.ranges.filter((r) => r.contract_id === null || r.contract_id === c.id),
       overrides: data.overridesBy.get(c.id) ?? [],
+      dayRules: dayRulesOf(c),
     };
   });
 
