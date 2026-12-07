@@ -106,17 +106,17 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 - [x] **(anh)** Duyệt SQL 0048 (07/12/2026).
 - [x] Chạy 0048 trên DB dev (07/12/2026), test A7 + A2 trên dev-internal (anh xác nhận chạy đúng; khoản lệch 511.333đ là do kế toán chỉnh tay / nhập MISA muộn).
-- [ ] Test A3 trên dev-internal.
-- [ ] Trước khi apply production:
-  - chạy các file backup billing;
-  - `check-real-contracts.sql` phải đúng mốc trong `CLAUDE.md`.
-- [ ] **(anh)** Apply 0048 + 0049 lên production (`--dry-run` chỉ liệt kê 0048 và 0049).
-- [ ] Sau khi apply:
-  - `check-real-contracts.sql` vẫn đúng mốc;
-  - `billing-verify-recalc` ra **0 khác biệt**;
-  - Việt Panel vẫn ra **806.342.923đ** và **800.796.900đ**.
-- [ ] tsc, lint, test, build.
-- [ ] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` → kiểm tra trang thật (chỉ đọc).
+- [x] Test A3, A4 trên dev-internal (anh, 07/12/2026).
+- [x] Trước khi apply production (07/12/2026):
+  - backup billing, billing-gd1, billing-hstt, billing-debt-history → `~/tp-backups/*-truoc0048.json`;
+  - `check-real-contracts.sql`: đúng mốc trừ `contracts_md5` (chỉ `updated_at` Việt Panel đổi do lưu lại 02/12, xem `CLAUDE.md`).
+- [x] **(anh)** Apply 0048 + 0049 lên production (`npx supabase db push --remote`; `--dry-run` chỉ liệt kê 0048 và 0049).
+- [x] Sau khi apply:
+  - `check-real-contracts.sql` giống hệt trước khi apply; backup `*-sau0048.json`;
+  - `billing-verify-recalc`: 6 bản khớp từng dòng (Việt Panel T09 656.478.611đ); 7 bản nháp cũ thiếu file MISA (file đã bị xóa trên web), như trước khi apply;
+  - Việt Panel 806.342.923đ / 800.796.900đ: test golden qua.
+- [x] tsc, lint, test, build.
+- [x] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` (PR #14, 07/12/2026) → kiểm tra trang thật (chỉ đọc).
 - [ ] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày).
 
 ---
