@@ -1025,7 +1025,7 @@
     "customRange": "Khoảng ngày tùy chọn",
     "calcTitleRange": "Tiền thuê thiết bị {from} – {to}",
     "customRangeNote": "Khoảng ngày tự chọn (không trùng kỳ HSTT của hợp đồng)",
-    "rangeNotConfirmable": "Bản tính này không trùng kỳ HSTT của hợp đồng nên chỉ để xem, không xác nhận được. Để lập hồ sơ thanh toán, hãy tính theo mẫu kỳ của hợp đồng.",
+    "rangeNotConfirmable": "Bản tính này không trùng kỳ HSTT của hợp đồng nên không xác nhận được và không vào công nợ. HSTT theo khoảng ngày tải ở khung Hồ sơ thanh toán; HSTT kỳ thì tính theo mẫu kỳ của hợp đồng.",
     "errNotConfirmable": "Chỉ bản nháp tính theo kỳ HSTT mới xác nhận được.",
     "kindLabel": "Loại",
     "allKinds": "Tất cả loại",

@@ -355,8 +355,6 @@ export default async function CalculationPage({
         </div>
       )}
 
-      {hstt && range && <div className="max-w-md">{hsttCard}</div>}
-
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Card>
           <CardHeader>
@@ -379,6 +377,9 @@ export default async function CalculationPage({
               <p className="mt-1 text-xs text-slate-500">{t("rentTotalNote")}</p>
             </CardBody>
           </Card>
+
+          {/* Custom date range (A4): its HSTT right under the total. */}
+          {range && hsttCard}
 
           <Card>
             <CardBody className="space-y-3 text-sm">
