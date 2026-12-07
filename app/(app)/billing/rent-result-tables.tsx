@@ -107,6 +107,11 @@ export async function RentItemCards({
                 >
                   <td data-label={t("lineDate")} className="whitespace-nowrap px-5 py-2 tabular-nums">
                     {formatVnDate(l.date)}
+                    {l.dayRule && l.voucherDate && (
+                      <span className="block text-xs text-slate-500" title={t("voucherDateShortTitle")}>
+                        {t("voucherDateShort", { date: formatVnDate(l.voucherDate) })}
+                      </span>
+                    )}
                     {l.postingDate && !l.manualDate && (
                       <span className="block text-xs text-slate-500" title={t("postingDateTitle")}>
                         {t("postingDateShort", { date: formatVnDate(l.postingDate) })}
@@ -129,10 +134,11 @@ export async function RentItemCards({
                         <VoucherDateButton
                           calcId={voucherEdit.calcId}
                           soCt={l.ref}
-                          originalDate={l.manualDate?.originalDate ?? l.date}
+                          originalDate={l.manualDate?.originalDate ?? l.voucherDate ?? l.date}
+                          engineDate={l.date}
                           direction={l.manualDate?.direction ?? directionOf(l.qty)}
                           period={voucherEdit.period}
-                          current={l.manualDate ? { engineDate: l.date, note: l.manualDate.note } : null}
+                          current={l.manualDate ? { note: l.manualDate.note } : null}
                         />
                       </span>
                     )}

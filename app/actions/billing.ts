@@ -19,6 +19,7 @@ import {
 } from "@/lib/validation";
 import { checkVoucherDate, lockedByConfirmed, newDateFor } from "@/lib/billing/voucher-overrides";
 import { computeRentWithDates, MAX_DATE_LAG_DAYS, type VoucherOverride } from "@/lib/billing/ledger-dates";
+import { dayRuleDate, dayRulesOf } from "@/lib/billing/day-rules";
 import { loadVoucherOverrides } from "@/lib/billing/voucher-overrides-server";
 import {
   findUnknownCodes,
@@ -219,8 +220,8 @@ type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 /**
  * Compute a contract's rent on the given MISA files and save it as a new
  * draft: by Ngày chứng từ (A7) with the contract's current manual voucher
- * dates (A2), both recorded on the row so the verify script can recompute
- * it. Used by computeRent and by every voucher-date change (which recomputes
+ * dates (A2) and day rule (A3), all recorded on the row so the verify script
+ * can recompute it. Used by computeRent and by every voucher-date change (which recomputes
  * on the same files). Returns the new id, or a ComputeState to show.
  */
 async function computeAndSave(
@@ -248,6 +249,7 @@ async function computeAndSave(
     .or(`contract_id.is.null,contract_id.eq.${contractId}`);
   const excludedRanges = rangesForPeriod(rangeRows ?? [], period);
 
+  const dayRules = dayRulesOf(contract);
   let overrides: VoucherOverride[];
   try {
     overrides = await loadVoucherOverrides(supabase, contractId);
@@ -266,7 +268,7 @@ async function computeAndSave(
         contractId,
       };
     }
-    result = computeRentWithDates(ledger, config, period, { excludedRanges, basis: "document", overrides });
+    result = computeRentWithDates(ledger, config, period, { excludedRanges, basis: "document", overrides, dayRules });
     // Stored at 4 decimals (numeric(20,4)); keep the saved result consistent.
     result.totalAmount = Number(amountForDb(result.totalAmount));
     // Surface file-level warnings for this warehouse next to the engine's own.
@@ -292,9 +294,8 @@ async function computeAndSave(
       result,
       date_basis: "document",
       voucher_overrides: overrides,
-      // A3 (per-contract day rule) is not applied yet: today's rule.
-      count_delivery_day: true,
-      count_return_day: false,
+      count_delivery_day: dayRules.countDeliveryDay,
+      count_return_day: dayRules.countReturnDay,
       created_by: userId,
     })
     .select("id")
@@ -511,11 +512,19 @@ export async function saveVoucherDate(_prev: FormState, formData: FormData): Pro
   if (!found.calc) return { error: found.error };
   const calc = found.calc;
 
+  const { data: contractRow } = await supabase
+    .from("billing_contracts")
+    .select("count_delivery_day, count_return_day")
+    .eq("id", calc.contract_id)
+    .maybeSingle();
+  if (!contractRow) return { error: t("errContractNotFound") };
   const problem = checkVoucherDate({
     period: { from: calc.period_from, to: calc.period_to },
     originalDate: v.original_date,
     direction: v.direction,
     chargeDate: v.charge_date,
+    // The new draft is computed with the contract's current day rule (A3).
+    ruleDate: dayRuleDate(v.original_date, v.direction === "giao" ? 1 : -1, dayRulesOf(contractRow)),
   });
   if (problem === "outsidePeriod") {
     return {
@@ -525,6 +534,7 @@ export async function saveVoucherDate(_prev: FormState, formData: FormData): Pro
     };
   }
   if (problem === "sameAsOriginal") return { fieldErrors: { charge_date: [t("errVoucherDateSame")] } };
+  if (problem === "onVoucherDate") return { fieldErrors: { charge_date: [t("errVoucherDateOnVoucher")] } };
   const newDate = newDateFor(v.direction, v.charge_date);
 
   try {
@@ -637,6 +647,8 @@ function parseContractForm(formData: FormData) {
     misa_kho_name: formData.get("misa_kho_name") ?? "",
     period_start_day: formData.get("period_start_day") ?? 26,
     contract_start: formData.get("contract_start") ?? "",
+    count_delivery_day: formData.get("count_delivery_day") === "on",
+    count_return_day: formData.get("count_return_day") === "on",
     active: formData.get("active") !== "off",
   });
 }
@@ -709,7 +721,11 @@ export async function updateBillingContract(
     action: "billing.contract_updated",
     entityType: "billing_contract",
     entityId: id,
-    metadata: { code: parsed.data.code },
+    metadata: {
+      code: parsed.data.code,
+      count_delivery_day: parsed.data.count_delivery_day,
+      count_return_day: parsed.data.count_return_day,
+    },
   });
   revalidateBilling();
   return { success: t("contractSaved") };

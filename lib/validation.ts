@@ -176,6 +176,9 @@ export const billingContractSchema = z.object({
     .union([isoDate, z.literal("")])
     .optional()
     .transform((v) => (v ? v : null)),
+  // Day rule (A3): is the delivery day / the return day billed (default: today's rule).
+  count_delivery_day: z.boolean().default(true),
+  count_return_day: z.boolean().default(false),
   active: z.boolean(),
 });
 

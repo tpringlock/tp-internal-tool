@@ -143,6 +143,22 @@ function exemptNote(days: number, reason: string): string {
   return `Đã giảm ${days} ngày nghỉ${reason.trim() ? ` ${reason.trim()}` : ""}`;
 }
 
+/**
+ * Note of an equipment line (column K): the exempt days, then the manual
+ * date note (A2) or, for a voucher the contract's day rule moved (A3), its
+ * date on the voucher (column D holds the billed date: H = E - D + 1).
+ */
+export function lineNote(l: RentLine, reason: string): string | null {
+  const notes = [
+    l.excludedDays ? exemptNote(l.excludedDays, reason) : "",
+    l.manualDate?.note.trim() ?? "",
+    !l.manualDate && l.dayRule && l.voucherDate
+      ? `Phiếu ngày ${dmy(l.voucherDate)}, ${l.dayRule === "next-day-delivery" ? "không tính ngày giao" : "tính cả ngày trả"}`
+      : "",
+  ].filter(Boolean);
+  return notes.length > 0 ? notes.join("; ") : null;
+}
+
 // ───────────── Row rebuilding ─────────────
 
 type Values = Partial<Record<string, ExcelJS.CellValue>>;
@@ -268,9 +284,7 @@ interface TableRows {
 function lineValues(l: RentLine, r: number, reason: string, withMoney: boolean): Values {
   const opening = l.kind === "ton-dau-ky";
   const h = `E${r}-D${r}+1${l.excludedDays ? `-${l.excludedDays}` : ""}`;
-  // Column K: the exempt days note and the manual date note (A2), joined.
-  const notes = [l.excludedDays ? exemptNote(l.excludedDays, reason) : "", l.manualDate?.note.trim() ?? ""].filter(Boolean);
-  const note = notes.length > 0 ? notes.join("; ") : null;
+  const note = lineNote(l, reason);
   const v: Values = {
     D: excelDate(l.date),
     E: excelDate(l.endDate),

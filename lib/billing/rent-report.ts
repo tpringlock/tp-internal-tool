@@ -1,5 +1,6 @@
 import { computeRentFromLedger } from "./engine";
 import { applyVoucherDates, computeRentWithDates, type VoucherOverride } from "./ledger-dates";
+import type { DayRules } from "./day-rules";
 import { normalizeCode } from "./misa-parser";
 import { buildMisaCatalog } from "./misa-catalog";
 import { warningsForWarehouse } from "./ledger-checks";
@@ -27,6 +28,8 @@ export interface ReportContract {
   ranges: RangeRow[];
   /** Manual voucher dates of the contract (A2); billed by Ngày chứng từ like a new calculation. */
   overrides?: readonly VoucherOverride[];
+  /** The contract's day rule (A3), as a new calculation would use it; the default when absent. */
+  dayRules?: DayRules;
 }
 
 export interface ReportProject {
@@ -118,6 +121,7 @@ export function computeReportProject(ledger: Ledger, c: ReportContract): RentRes
     excludedRanges: rangesForPeriod(c.ranges, c.period),
     basis: "document",
     overrides: c.overrides,
+    dayRules: c.dayRules,
   });
   // File-level warnings for this warehouse, next to the engine's own (as on a saved calculation).
   res.warnings.unshift(...warningsForWarehouse(ledger.warnings, c.misaKho));
@@ -147,7 +151,12 @@ export function buildRentReport(
     try {
       const res = computeReportProject(sub, c);
       if (opts.keepResults) results.set(c.id, res);
-      const dated = applyVoucherDates(sub, { basis: "document", overrides: c.overrides, kho: c.misaKho }).ledger;
+      const dated = applyVoucherDates(sub, {
+        basis: "document",
+        overrides: c.overrides,
+        kho: c.misaKho,
+        dayRules: c.dayRules,
+      }).ledger;
       const split = computeRentFromLedger(dated, perCodeConfig(c.config!), c.period, rangesForPeriod(c.ranges, c.period));
       for (const it of split.items) {
         const m = catalog.items[it.name];

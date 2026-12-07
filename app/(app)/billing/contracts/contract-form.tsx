@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { AlertTriangle } from "lucide-react";
 import {
   createBillingContract,
   updateBillingContract,
 } from "@/app/actions/billing";
 import type { FormState } from "@/app/actions/auth";
 import type { BillingContract } from "@/lib/db/types";
+import { DEFAULT_DAY_RULES, dayRulesOf } from "@/lib/billing/day-rules";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -16,15 +19,29 @@ import { useFormAction } from "@/components/ui/use-form-action";
 /**
  * Contract header form: create (no `contract`) or edit. The price lines are
  * edited separately (ContractConfigEditor). `readOnly` ("Chỉ xem") shows the
- * same fields disabled, without the save button.
+ * same fields disabled, without the save button. `hasConfirmed`: the contract
+ * has a confirmed calculation, so changing the day rule (A3) gets a warning
+ * before saving (only new calculations use it).
  */
-export function ContractForm({ contract, readOnly = false }: { contract?: BillingContract; readOnly?: boolean }) {
+export function ContractForm({
+  contract,
+  readOnly = false,
+  hasConfirmed = false,
+}: {
+  contract?: BillingContract;
+  readOnly?: boolean;
+  hasConfirmed?: boolean;
+}) {
   const t = useTranslations("Billing");
   const [state, formProps, pending] = useFormAction<FormState>(
     contract ? updateBillingContract : createBillingContract,
     {},
   );
   const err = (f: string) => state.fieldErrors?.[f]?.[0];
+  const saved = contract ? dayRulesOf(contract) : DEFAULT_DAY_RULES;
+  const [delivery, setDelivery] = useState(saved.countDeliveryDay);
+  const [ret, setRet] = useState(saved.countReturnDay);
+  const ruleChanged = delivery !== saved.countDeliveryDay || ret !== saved.countReturnDay;
 
   return (
     <form {...formProps} className="space-y-4">
@@ -85,6 +102,36 @@ export function ContractForm({ contract, readOnly = false }: { contract?: Billin
             defaultValue={contract?.contract_start ?? ""}
           />
         </Field>
+        <fieldset className="min-w-0 space-y-2 sm:col-span-2">
+          <legend className="text-sm font-medium text-slate-700">{t("dayRuleLegend")}</legend>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              name="count_delivery_day"
+              checked={delivery}
+              onChange={(e) => setDelivery(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            <span>{t("countDeliveryDay")}</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              name="count_return_day"
+              checked={ret}
+              onChange={(e) => setRet(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300"
+            />
+            <span>{t("countReturnDay")}</span>
+          </label>
+          <p className="text-xs text-slate-500">{t("dayRuleHint")}</p>
+          {contract && hasConfirmed && ruleChanged && !readOnly && (
+            <p role="status" className="flex items-start gap-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+              {t("dayRuleChangedConfirmed")}
+            </p>
+          )}
+        </fieldset>
         {contract && (
           <Field label={t("statusLabel")} htmlFor="active">
             <Select id="active" name="active" defaultValue={contract.active ? "on" : "off"}>

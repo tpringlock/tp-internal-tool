@@ -2,6 +2,7 @@ import { addDays, daysInclusive, formatVnDate } from "./dates";
 import { normalizeCode } from "./misa-parser";
 import { computeRentFromLedger } from "./engine";
 import { MAX_DATE_LAG_DAYS } from "./month-files";
+import { DEFAULT_DAY_RULES, dayRuleShift, type DayRules, type DayRuleShift } from "./day-rules";
 import type { ContractConfig, IsoDate, Ledger, LedgerMovement, Period, RentInput, RentResult } from "./types";
 
 /**
@@ -10,7 +11,9 @@ import type { ContractConfig, IsoDate, Ledger, LedgerMovement, Period, RentInput
  *
  *   - basis "posting": Ngày hạch toán (every calculation made before 0048);
  *   - basis "document": Ngày chứng từ (A7, new calculations);
- *   - a manual override of the voucher (A2) wins over both.
+ *   - the contract's day rule (A3): delivery day not billed -> the next
+ *     day; return day billed -> the next day (day-rules.ts);
+ *   - a manual override of the voucher (A2) wins over all of them.
  *
  * MISA lists a voucher in the file of its POSTING month, so a voucher dated
  * 24/11 but posted 03/12 is only in the December file: callers load the
@@ -42,9 +45,13 @@ export interface VoucherAdjustment {
   soCt: string;
   postingDate: IsoDate;
   docDate: IsoDate;
+  /** Date on the voucher: its Ngày chứng từ, or Ngày hạch toán with basis "posting". */
+  voucherDate: IsoDate;
   /** Date the engine sees. */
   date: IsoDate;
   override: VoucherOverride | null;
+  /** The contract's day rule moved the voucher (never together with an override). */
+  rule: DayRuleShift | null;
 }
 
 export interface DatedLedger {
@@ -68,9 +75,10 @@ export function baseDate(m: Pick<LedgerMovement, "date" | "docDate">, basis: Dat
  */
 export function applyVoucherDates(
   ledger: Ledger,
-  opts: { basis: DateBasis; overrides?: readonly VoucherOverride[]; kho?: string },
+  opts: { basis: DateBasis; overrides?: readonly VoucherOverride[]; kho?: string; dayRules?: DayRules },
 ): DatedLedger {
   const kho = opts.kho === undefined ? null : normalizeCode(opts.kho);
+  const rules = opts.dayRules ?? DEFAULT_DAY_RULES;
   const overrides = new Map((opts.overrides ?? []).map((o) => [keyOf(o.so_ct, o.original_date), o]));
   const used = new Set<string>();
   const adjustments = new Map<string, VoucherAdjustment>();
@@ -81,12 +89,22 @@ export function applyVoucherDates(
     const mine = kho === null || m.kho === kho;
     const key = keyOf(m.soCt, base);
     const ov = mine ? overrides.get(key) : undefined;
-    const date = ov ? ov.new_date : base;
+    // The day rule is the contract's: only its own warehouse, never over a manual date.
+    const rule = mine && !ov ? dayRuleShift(m.nhap - m.xuat, rules) : null;
+    const date = ov ? ov.new_date : rule ? addDays(base, 1) : base;
     if (mine) {
       if (ov) used.add(key);
       const doc = m.docDate ?? m.date;
       if (date !== m.date || ov) {
-        adjustments.set(`${key}|${m.date}`, { soCt: m.soCt, postingDate: m.date, docDate: doc, date, override: ov ?? null });
+        adjustments.set(`${key}|${m.date}`, {
+          soCt: m.soCt,
+          postingDate: m.date,
+          docDate: doc,
+          voucherDate: base,
+          date,
+          override: ov ?? null,
+          rule,
+        });
       }
       const gap = Math.abs(daysInclusive(m.date, doc) - 1);
       if (opts.basis === "document" && gap > MAX_DATE_LAG_DAYS) lagged.set(`${m.soCt}|${m.date}|${doc}`, { soCt: m.soCt, posting: m.date, doc, days: gap });
@@ -118,9 +136,15 @@ export function overrideLabel(o: Pick<VoucherOverride, "direction" | "new_date">
     : `tính đến hết ${formatVnDate(addDays(o.new_date, -1))}`;
 }
 
+/** "(không tính ngày giao)" / "(tính cả ngày trả)" for a day rule (A3). */
+export function dayRuleLabel(rule: DayRuleShift): string {
+  return rule === "next-day-delivery" ? "không tính ngày giao" : "tính cả ngày trả";
+}
+
 /**
- * Marks the engine's lines with what A7/A2 changed: the posting date when it
- * differs, the override and its note (also appended to `explain`). Lines are
+ * Marks the engine's lines with what A7/A2/A3 changed: the voucher date and
+ * the posting date when they differ from the line's date, the override and
+ * its note, or the day rule (both also appended to `explain`). Lines are
  * matched by voucher number + engine date. Mutates and returns `result`.
  */
 export function annotateVoucherDates(result: RentResult, adjustments: readonly VoucherAdjustment[]): RentResult {
@@ -137,10 +161,14 @@ export function annotateVoucherDates(result: RentResult, adjustments: readonly V
       if (line.kind !== "phat-sinh") continue;
       const a = byLine.get(keyOf(line.ref, line.date));
       if (!a) continue;
-      if (a.postingDate !== line.date) line.postingDate = a.postingDate;
+      if (a.voucherDate !== line.date) line.voucherDate = a.voucherDate;
+      if (a.postingDate !== a.voucherDate) line.postingDate = a.postingDate;
       if (a.override) {
         line.manualDate = { originalDate: a.override.original_date, direction: a.override.direction, note: a.override.note };
         line.explain += ` (sửa tay: ${overrideLabel(a.override)})`;
+      } else if (a.rule) {
+        line.dayRule = a.rule;
+        line.explain += ` (${dayRuleLabel(a.rule)})`;
       }
     }
   }
@@ -151,13 +179,37 @@ export interface DatedRentOptions {
   excludedRanges?: RentInput["excludedRanges"];
   basis: DateBasis;
   overrides?: readonly VoucherOverride[];
+  /** The contract's day rule (A3); the default when absent. */
+  dayRules?: DayRules;
+}
+
+/**
+ * A day rule moved a voucher across the period's edge: from the last day of
+ * the period into the next one, or from the last day of the previous period
+ * into this one. Said once per voucher, so nobody looks for it in vain.
+ */
+function edgeWarnings(adjustments: readonly VoucherAdjustment[], period: Period): string[] {
+  const before = addDays(period.from, -1);
+  const out = new Set<string>();
+  for (const a of adjustments) {
+    if (!a.rule) continue;
+    const what = a.rule === "next-day-delivery" ? "giao" : "trả";
+    const why = a.rule === "next-day-delivery" ? "hợp đồng không tính ngày giao" : "hợp đồng tính cả ngày trả";
+    const action = a.rule === "next-day-delivery" ? "tính tiền" : "trừ";
+    if (a.voucherDate === period.to) {
+      out.add(`Phiếu ${what} ${a.soCt} ngày ${formatVnDate(a.voucherDate)} đúng ngày cuối kỳ: ${why} nên phiếu này ${action} từ kỳ sau.`);
+    } else if (a.voucherDate === before) {
+      out.add(`Phiếu ${what} ${a.soCt} ngày ${formatVnDate(a.voucherDate)} (cuối kỳ trước): ${why} nên phiếu này ${action} từ ngày đầu kỳ này.`);
+    }
+  }
+  return [...out];
 }
 
 /**
  * computeRentFromLedger with A7/A2 applied: re-date the contract's vouchers,
  * run the engine, mark the lines. Warnings: the date warnings first, then
- * the engine's. With basis "posting" and no override this is exactly
- * computeRentFromLedger (calculations made before 0048).
+ * the engine's. With basis "posting", no override and the default day rule
+ * this is exactly computeRentFromLedger (calculations made before 0048).
  */
 export function computeRentWithDates(
   ledger: Ledger,
@@ -165,9 +217,14 @@ export function computeRentWithDates(
   period: Period,
   opts: DatedRentOptions,
 ): RentResult {
-  const dated = applyVoucherDates(ledger, { basis: opts.basis, overrides: opts.overrides, kho: contract.misaKho });
+  const dated = applyVoucherDates(ledger, {
+    basis: opts.basis,
+    overrides: opts.overrides,
+    kho: contract.misaKho,
+    dayRules: opts.dayRules,
+  });
   const result = computeRentFromLedger(dated.ledger, contract, period, opts.excludedRanges);
   annotateVoucherDates(result, dated.adjustments);
-  result.warnings.unshift(...dated.warnings);
+  result.warnings.unshift(...dated.warnings, ...edgeWarnings(dated.adjustments, period));
   return result;
 }

@@ -4,7 +4,8 @@
  * database, on exactly the MISA files and period it used, and compare with
  * the stored result line by line. Each calculation is recomputed the way it
  * was made: by Ngày hạch toán (date_basis 'posting', every row before 0048)
- * or Ngày chứng từ, with the manual voucher dates it stored (A7, A2).
+ * or Ngày chứng từ, with the manual voucher dates and the day rule it
+ * stored (A7, A2, A3).
  *
  *   npx tsx scripts/billing-verify-recalc.mts --project=<ref> [--source=price-lines|items]
  *
@@ -22,6 +23,7 @@ import { createClient } from "@supabase/supabase-js";
 import { amountForDb } from "../lib/billing/amounts";
 import { toContractConfig } from "../lib/billing/contract-config";
 import { computeRentWithDates, type DateBasis, type VoucherOverride } from "../lib/billing/ledger-dates";
+import { dayRulesOf } from "../lib/billing/day-rules";
 import { warningsForWarehouse } from "../lib/billing/ledger-checks";
 import { mergeLedgers } from "../lib/billing/merge-ledgers";
 import { parseMisaLedger } from "../lib/billing/misa-parser";
@@ -113,6 +115,8 @@ for (const calc of calcs) {
       excludedRanges: calc.excluded_ranges,
       basis,
       overrides,
+      // A3: the day rule the calculation was made with (none before 0048 = the default).
+      dayRules: dayRulesOf(calc),
     });
     result.totalAmount = Number(amountForDb(result.totalAmount));
     result.warnings.unshift(...warningsForWarehouse(ledger.warnings, config.misaKho));

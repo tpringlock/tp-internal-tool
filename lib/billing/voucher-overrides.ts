@@ -28,21 +28,28 @@ export function chargeDateFor(direction: VoucherDirection, engineDate: IsoDate):
   return direction === "tra" ? addDays(engineDate, -1) : engineDate;
 }
 
-export type VoucherDateProblem = "outsidePeriod" | "sameAsOriginal";
+export type VoucherDateProblem = "outsidePeriod" | "sameAsOriginal" | "onVoucherDate";
 
 /**
  * The entered date must stay in the period of the calculation it was set
- * from (the voucher's own period), and must actually change something.
+ * from (the voucher's own period), and must actually change something:
+ * differ from the engine date the contract's day rule gives (`ruleDate`, A3;
+ * the voucher date itself by default). A manual date equal to the voucher
+ * date is refused too ("onVoucherDate"): 0048 stores only new_date <>
+ * original_date, which matters only when the day rule moved the voucher.
  */
 export function checkVoucherDate(p: {
   period: Period;
   originalDate: IsoDate;
   direction: VoucherDirection;
   chargeDate: IsoDate;
+  ruleDate?: IsoDate;
 }): VoucherDateProblem | null {
   if (p.chargeDate < p.period.from || p.chargeDate > p.period.to) return "outsidePeriod";
   if (p.originalDate < p.period.from || p.originalDate > p.period.to) return "outsidePeriod";
-  if (newDateFor(p.direction, p.chargeDate) === p.originalDate) return "sameAsOriginal";
+  const newDate = newDateFor(p.direction, p.chargeDate);
+  if (newDate === (p.ruleDate ?? p.originalDate)) return "sameAsOriginal";
+  if (newDate === p.originalDate) return "onVoucherDate";
   return null;
 }
 

@@ -1071,7 +1071,7 @@
     "voucherDateEdit": "Edit manual date",
     "voucherDateTitle": "Change the date of voucher {ref}",
     "voucherDateIntroGiao": "Delivery, document date {date}. Choose the first day to bill.",
-    "voucherDateIntroTra": "Return, document date {date} (the return day is not billed). Choose the last day still billed.",
+    "voucherDateIntroTra": "Return, document date {date}. Choose the last day still billed.",
     "voucherDateFrom": "Bill from",
     "voucherDateThrough": "Bill through",
     "voucherDatePeriodHint": "Within the period {from} – {to}.",
@@ -1091,7 +1091,16 @@
     "errVoucherDateOutside": "The date must be within the period {from} – {to}.",
     "errVoucherDateSame": "This is how the voucher is already billed. To go back to its own date, remove the manual date.",
     "errVoucherDateLocked": "This period has a confirmed calculation: voucher dates cannot be changed. An admin must void it first.",
-    "errVoucherDateSavedNotComputed": "The manual date was saved but the recalculation failed: {reason}"
+    "errVoucherDateSavedNotComputed": "The manual date was saved but the recalculation failed: {reason}",
+    "dayRuleLegend": "Day rule",
+    "countDeliveryDay": "Bill the delivery day (rent starts on the delivery day)",
+    "countReturnDay": "Bill the return day (rent includes the return day)",
+    "dayRuleHint": "Default: the delivery day is billed, the return day is not. A voucher on the last day of the period that moves to the next day is billed in the next period.",
+    "dayRuleChangedConfirmed": "This contract has a confirmed calculation. The new rule only applies to calculations made after saving; confirmed ones stay as they are.",
+    "dayRuleSummary": "Day rule: {delivery, select, yes {delivery day billed} other {delivery day not billed}}, {ret, select, yes {return day billed} other {return day not billed}}.",
+    "voucherDateShort": "Voucher {date}",
+    "voucherDateShortTitle": "Date on the voucher. The contract's day rule moves it to the next day.",
+    "errVoucherDateOnVoucher": "A voucher can't be set back to its own date when the contract doesn't bill the delivery day or bills the return day. Pick another date, or change the contract's day rule."
   },
   "BillingFiles": {
     "title": "MISA source files by month",
