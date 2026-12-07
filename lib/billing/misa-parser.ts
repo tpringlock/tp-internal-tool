@@ -61,6 +61,8 @@ export async function parseMisaLedger(
     tenKho: 1,
     tenHang: col("Tên hàng"),
     ngayHt: col("Ngày hạch toán"),
+    // Optional: bills go by this date (A7); missing -> the posting date.
+    ngayCt: header.indexOf("Ngày chứng từ"),
     soCt: col("Số chứng từ"),
     dienGiai: col("Diễn giải"),
     dvt: col("ĐVT"),
@@ -84,6 +86,8 @@ export async function parseMisaLedger(
   const movements: LedgerMovement[] = [];
   const warehouses: Record<string, string> = {};
   const warnings: string[] = [];
+  if (C.ngayCt < 1) warnings.push('File không có cột "Ngày chứng từ": dùng Ngày hạch toán thay cho ngày chứng từ.');
+  let docDateMissing = 0;
   let kho = "";
   let maHang = "";
   let running = 0;
@@ -123,6 +127,11 @@ export async function parseMisaLedger(
       warnings.push(`Dòng ${r}: không đọc được Ngày hạch toán, đã bỏ qua.`);
       continue;
     }
+    let docDate = C.ngayCt > 0 ? toIsoDate(raw(r, C.ngayCt)) : date;
+    if (!docDate) {
+      docDate = date;
+      if (docDateMissing++ < 20) warnings.push(`Dòng ${r}: không đọc được Ngày chứng từ, dùng Ngày hạch toán.`);
+    }
     const nhap = num(raw(r, C.nhap));
     const xuat = num(raw(r, C.xuat));
     movements.push({
@@ -130,6 +139,7 @@ export async function parseMisaLedger(
       maHang,
       tenHang,
       date,
+      docDate,
       soCt: text(r, C.soCt),
       dienGiai: text(r, C.dienGiai),
       nhap,

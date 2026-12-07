@@ -50,6 +50,8 @@ file .xlsx MISA ──parseMisaLedger──▶ Ledger ──(mergeLedgers nếu 
 
 | File | Vai trò |
 |---|---|
+| `ledger-dates.ts` | **Ngày tính của phiếu (A7, A2, migration 0048):** đổi `date` của phiếu thành ngày chứng từ (`date_basis = 'document'`, mọi bản tính mới) hoặc ngày sửa tay (`billing_voucher_overrides`) **trước** khi vào engine; cảnh báo hai ngày lệch quá 14 ngày; ghi "HT dd/mm" / "sửa tay" lên dòng. `computeRentWithDates` dùng chung cho màn tính, báo cáo, cảnh báo (chỉ ngày chứng từ, không áp sửa tay) và `billing-verify-recalc` (tính lại theo `date_basis` + `voucher_overrides` đã lưu; bản cũ là `'posting'`). Màn tính lấy thêm file tháng liền sau kỳ (`pickMonthFilesWithLag`), thiếu thì cảnh báo vàng. |
+| `voucher-overrides.ts` | Quy tắc Sửa ngày (dùng được ở client): phiếu trả "tính đến hết X" lưu ngày X+1; ngày phải trong kỳ của bản tính; khóa khi ngày rơi vào kỳ đã xác nhận (trigger 0048 chặn thêm ở DB). Action `saveVoucherDate` / `deleteVoucherDate` lưu rồi tính lại thành bản nháp mới; ghi chú in ở cột K HSTT. |
 | `misa-parser.ts` | Đọc file MISA 13 hoặc 16 cột, tìm cột theo header, kiểm tra tồn cộng dồn. `normalizeCode` gộp dấu cách thừa trong mã kho/mã hàng (MISA có `"INTECH  - 1"`). |
 | `merge-ledgers.ts` | Ghép các file tháng liên tiếp (ví dụ T8 + T9 để tính kỳ 26/08–25/09). |
 | `engine.ts` | `buildRentInput` (MISA → đầu vào) và `calculateRent` (hàm thuần). |

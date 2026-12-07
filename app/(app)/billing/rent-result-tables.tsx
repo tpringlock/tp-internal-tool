@@ -1,7 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { formatVnDate } from "@/lib/billing/dates";
 import { formatNumber } from "@/lib/format";
-import type { RentResult } from "@/lib/billing/types";
+import type { Period, RentResult } from "@/lib/billing/types";
+import { directionOf } from "@/lib/billing/voucher-overrides";
+import { VoucherDateButton } from "./calculations/[id]/voucher-date-button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 
 // Result tables shared by the calculation page and the rent report's
@@ -61,8 +63,17 @@ export async function RentSummaryTable({ result }: { result: Pick<RentResult, "i
   );
 }
 
-/** One card per line with its vouchers (ids item-0, item-1, …). */
-export async function RentItemCards({ result }: { result: Pick<RentResult, "items"> }) {
+/**
+ * One card per line with its vouchers (ids item-0, item-1, …). With
+ * `voucherEdit` (a draft the user may edit), each voucher gets "Sửa ngày" (A2).
+ */
+export async function RentItemCards({
+  result,
+  voucherEdit,
+}: {
+  result: Pick<RentResult, "items">;
+  voucherEdit?: { calcId: string; period: Period };
+}) {
   const t = await getTranslations("Billing");
   return (
     <>
@@ -96,12 +107,34 @@ export async function RentItemCards({ result }: { result: Pick<RentResult, "item
                 >
                   <td data-label={t("lineDate")} className="whitespace-nowrap px-5 py-2 tabular-nums">
                     {formatVnDate(l.date)}
+                    {l.postingDate && !l.manualDate && (
+                      <span className="block text-xs text-slate-500" title={t("postingDateTitle")}>
+                        {t("postingDateShort", { date: formatVnDate(l.postingDate) })}
+                      </span>
+                    )}
+                    {l.manualDate && (
+                      <span className="block text-xs text-amber-700" title={l.manualDate.note}>
+                        {t("manualDateShort", { date: formatVnDate(l.manualDate.originalDate) })}
+                      </span>
+                    )}
                   </td>
                   <td data-label={t("lineRef")} className="px-5 py-2">
                     {l.kind === "ton-dau-ky" ? (
                       <span className="font-medium text-slate-700">{t("openingLine")}</span>
                     ) : (
                       <span className="font-mono text-xs text-slate-700">{l.ref}</span>
+                    )}
+                    {voucherEdit && l.kind === "phat-sinh" && l.qty !== 0 && (
+                      <span className="block">
+                        <VoucherDateButton
+                          calcId={voucherEdit.calcId}
+                          soCt={l.ref}
+                          originalDate={l.manualDate?.originalDate ?? l.date}
+                          direction={l.manualDate?.direction ?? directionOf(l.qty)}
+                          period={voucherEdit.period}
+                          current={l.manualDate ? { engineDate: l.date, note: l.manualDate.note } : null}
+                        />
+                      </span>
                     )}
                   </td>
                   <td
@@ -127,6 +160,7 @@ export async function RentItemCards({ result }: { result: Pick<RentResult, "item
                   </td>
                   <td data-label={t("explain")} className="px-5 py-2 text-xs text-slate-500">
                     {l.explain}
+                    {l.manualDate && <span className="mt-0.5 block text-amber-800">{l.manualDate.note}</span>}
                   </td>
                 </tr>
               ))}

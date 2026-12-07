@@ -227,6 +227,23 @@ export const billingExcludedRangeSchema = z
   })
   .refine((v) => v.date_to >= v.date_from, { message: "rangeOrder", path: ["date_to"] });
 
+/** Manual date of one voucher, set from a calculation (A2). */
+export const voucherDateSchema = z.object({
+  calc_id: z.string().uuid(),
+  so_ct: z.string().trim().min(1).max(100),
+  original_date: isoDate,
+  direction: z.enum(["giao", "tra"]),
+  charge_date: isoDate,
+  note: z.string().trim().min(1, "reasonRequired").max(500, "textTooLong"),
+});
+
+/** Remove the manual date of one voucher, from a calculation (A2). */
+export const voucherDateDeleteSchema = z.object({
+  calc_id: z.string().uuid(),
+  so_ct: z.string().trim().min(1).max(100),
+  original_date: isoDate,
+});
+
 /** Excel comparison (admin): MISA files + a date range, no contract. */
 export const compareDemoSchema = z
   .object({

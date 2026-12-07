@@ -268,7 +268,9 @@ interface TableRows {
 function lineValues(l: RentLine, r: number, reason: string, withMoney: boolean): Values {
   const opening = l.kind === "ton-dau-ky";
   const h = `E${r}-D${r}+1${l.excludedDays ? `-${l.excludedDays}` : ""}`;
-  const note = l.excludedDays ? exemptNote(l.excludedDays, reason) : null;
+  // Column K: the exempt days note and the manual date note (A2), joined.
+  const notes = [l.excludedDays ? exemptNote(l.excludedDays, reason) : "", l.manualDate?.note.trim() ?? ""].filter(Boolean);
+  const note = notes.length > 0 ? notes.join("; ") : null;
   const v: Values = {
     D: excelDate(l.date),
     E: excelDate(l.endDate),

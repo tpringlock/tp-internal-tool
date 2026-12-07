@@ -12,6 +12,7 @@ import {
   fullMonthOf,
   monthsCovering,
   pickMonthFiles,
+  pickMonthFilesWithLag,
   describeSourceFiles,
 } from "./month-files";
 import { presetPeriod } from "./period-presets";
@@ -177,5 +178,27 @@ describe("files a calculation used", () => {
       ["b", "2026-08", 2, true, false],
       ["gone", null, null, false, true],
     ]);
+  });
+});
+
+describe("pickMonthFilesWithLag (A7)", () => {
+  const f = (month: string) => ({ month, upload_id: `u-${month}`, version: 1 });
+  const period = { from: "2026-10-26", to: "2026-11-25" };
+
+  it("adds the next month's file when there is one", () => {
+    const p = pickMonthFilesWithLag(period, [f("2026-10"), f("2026-11"), f("2026-12")], 14);
+    expect(p.error).toBeNull();
+    expect(p.files.map((x) => x.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(p.lagMissing).toEqual([]);
+    expect(p.lagWarning).toBeNull();
+  });
+
+  it("only warns when the next month is missing, and still errors on a missing period month", () => {
+    const p = pickMonthFilesWithLag(period, [f("2026-10"), f("2026-11")], 14);
+    expect(p.error).toBeNull();
+    expect(p.files.map((x) => x.month)).toEqual(["2026-10", "2026-11"]);
+    expect(p.lagMissing).toEqual(["2026-12"]);
+    expect(p.lagWarning).toContain("12/2026");
+    expect(pickMonthFilesWithLag(period, [f("2026-11"), f("2026-12")], 14).error).toContain("10/2026");
   });
 });

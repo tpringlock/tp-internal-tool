@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { buildAlerts, type BillingAlert } from "./alerts";
+import { applyVoucherDates } from "./ledger-dates";
 import { buildMisaCatalog, mergeMisaCatalogs } from "./misa-catalog";
 import { loadActiveCatalog } from "./month-files-server";
 import { presetPeriod } from "./period-presets";
@@ -46,7 +47,9 @@ export async function runAlerts(supabase: Client, input: ReportPeriodInput, incl
   const own = buildMisaCatalog(loaded.ledger);
   const catalog = active.catalog ? mergeMisaCatalogs([own, active.catalog]) : own;
   const alerts = buildAlerts({
-    ledger: loaded.ledger,
+    // Same dates as the bills (A7): Ngày chứng từ. Manual dates (A2) are a
+    // billing agreement, not stock movements, so they are not applied here.
+    ledger: applyVoucherDates(loaded.ledger, { basis: "document" }).ledger,
     period,
     catalog,
     contracts: data.contracts.map((c) => ({ contract: c, label: contractLabel(c), lines: data.linesBy.get(c.id) ?? [] })),
