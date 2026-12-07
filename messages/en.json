@@ -1025,7 +1025,7 @@
     "customRange": "Custom date range",
     "calcTitleRange": "Equipment rent {from} – {to}",
     "customRangeNote": "Custom date range (not the contract's billing period)",
-    "rangeNotConfirmable": "This calculation is not the contract's billing period, so it is for reference only and can't be confirmed. For a payment dossier, calculate with the contract's own period.",
+    "rangeNotConfirmable": "This calculation doesn't match the contract's billing period, so it can't be confirmed and stays out of the debt. Its date-range dossier downloads from the Payment dossier box; for a period dossier, calculate with the contract's period preset.",
     "errNotConfirmable": "Only drafts calculated by billing period can be confirmed.",
     "kindLabel": "Type",
     "allKinds": "All types",
