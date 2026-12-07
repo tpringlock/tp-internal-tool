@@ -99,8 +99,8 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 - [x] Bản này không xác nhận được và không vào chuỗi công nợ.
 - [x] Rà mọi chỗ đang chặn tải HSTT.
 - [x] Test: nợ đầu kỳ và nợ cuối kỳ các kỳ chuẩn không đổi.
-- [x] Viết bản nháp migration 0049 (`supabase/drafts/`): nhật ký tải HSTT có thêm loại `range` + từ ngày / đến ngày; tháng và nợ cuối kỳ được để trống chỉ với loại này. Anh chọn cách này (07/12/2026) thay vì chỉ ghi activity log.
-- [ ] **(anh)** Duyệt SQL 0049, rồi em chuyển sang `supabase/migrations/` và chạy trên DB dev.
+- [x] Viết migration 0049: nhật ký tải HSTT có thêm loại `range` + từ ngày / đến ngày; tháng và nợ cuối kỳ được để trống chỉ với loại này. Anh chọn cách này (07/12/2026) thay vì chỉ ghi activity log.
+- [x] **(anh)** Duyệt SQL 0049 (07/12/2026); đã chuyển sang `supabase/migrations/` và chạy trên DB dev.
 
 ### Kiểm tra và đưa lên (bản 1)
 
