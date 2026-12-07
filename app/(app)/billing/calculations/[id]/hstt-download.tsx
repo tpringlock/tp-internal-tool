@@ -8,7 +8,8 @@ import type { DebtForm } from "@/lib/billing/hstt-placeholders";
 /**
  * "Tải HSTT" with the debt statement of the flow chosen in the page header.
  * When the contract's template lacks that statement, says so instead (the
- * route would refuse it too).
+ * route would refuse it too). `form` null: a custom date range (A4), no
+ * debt statement.
  */
 export function HsttDownload({
   calcId,
@@ -17,7 +18,7 @@ export function HsttDownload({
   blocked = null,
 }: {
   calcId: string;
-  form: DebtForm;
+  form: DebtForm | null;
   available: DebtForm[];
   /** Why this statement cannot be generated now (the route refuses it too). */
   blocked?: string | null;
@@ -25,6 +26,17 @@ export function HsttDownload({
   const t = useTranslations("Hstt");
   if (blocked) {
     return <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">{blocked}</p>;
+  }
+  if (form === null) {
+    return (
+      <DownloadLink
+        href={`/api/billing/calculations/${calcId}/hstt`}
+        className="h-10 w-full justify-center rounded-lg bg-primary px-4 font-medium text-white hover:bg-primary-hover"
+      >
+        <FileCheck2 className="h-4 w-4" aria-hidden />
+        {t("downloadHsttRange")}
+      </DownloadLink>
+    );
   }
   if (!available.includes(form)) {
     return (

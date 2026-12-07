@@ -25,7 +25,9 @@ const text = (body: string, status: number) =>
  * Download the HSTT (4 sheets: ĐNTT, the debt statement chosen with
  * ?bien_ban=xncn|dccn (default xncn), Giá trị, Khối lượng) of a CONFIRMED
  * billing-month calculation of a real contract, filled into the contract's template (GĐ4) or the standard
- * TP one. Viewers may download. When data is missing, nothing is generated:
+ * TP one. A calculation over a custom date range (A4, not voided) gets
+ * ĐNTT + Giá trị + Khối lượng only, marked "not a period HSTT", and is
+ * logged as kind 'range' (0049). Viewers may download. When data is missing, nothing is generated:
  * 409 with the list of what is missing (the page shows the same list and
  * hides the button). Every download is logged in billing_hstt_exports with
  * the template version and sha256 it was generated from.
@@ -50,9 +52,10 @@ export async function GET(
     return text(`${t("missingTitle")}\n${lines.join("\n")}`, 409);
   }
 
+  const range = !ctx.calc.period_month;
   // The hand-kept debt lines no longer add up to the opening debt: the
   // statement would print a total that differs from them.
-  if (debtForm === "xncn" && ctx.debtHistoryMismatch) {
+  if (!range && debtForm === "xncn" && ctx.debtHistoryMismatch) {
     return text(
       t("debtHistory.mismatchExport", {
         total: formatNumber(ctx.debtHistoryMismatch.total),
@@ -68,7 +71,7 @@ export async function GET(
   const input = toHsttInput(ctx);
   let result: Awaited<ReturnType<typeof buildHstt>>;
   try {
-    result = await buildHstt(input, template.buffer, { debtForm });
+    result = await buildHstt(input, template.buffer, range ? {} : { debtForm });
   } catch (e) {
     if (e instanceof HsttDebtFormMissingError) {
       return text(
@@ -82,12 +85,15 @@ export async function GET(
     throw e;
   }
 
+  // A billing month is logged exactly as before 0049 (no new column), so
+  // this code also runs before 0049 is applied; a range needs 0049.
   const { error: logError } = await supabase.from("billing_hstt_exports").insert({
     contract_id: ctx.contract.id,
     calculation_id: ctx.calc.id,
     contract_code: ctx.contract.code,
     customer_name: input.customer.ten_in_hoa,
     period_month: input.month,
+    ...(range ? { kind: "range" as const, period_from: ctx.calc.period_from, period_to: ctx.calc.period_to } : {}),
     template_version_id: template.template?.versionId ?? null,
     template_sha256: template.sha256,
     file_name: result.fileName,
@@ -107,11 +113,12 @@ export async function GET(
     entityId: ctx.calc.id,
     metadata: {
       month: ctx.calc.period_month,
+      ...(range ? { from: ctx.calc.period_from, to: ctx.calc.period_to } : {}),
       after_tax: result.totals.afterTax,
       closing: result.closingDebt,
       template_id: template.template?.templateId ?? null,
       template_version: template.template?.version ?? null,
-      debt_form: debtForm,
+      debt_form: range ? null : debtForm,
     },
     ip: request.headers.get("x-forwarded-for"),
   });

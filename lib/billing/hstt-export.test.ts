@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { buildHstt, canCuText, estimateLines, hsttFileName, lineNote, type HsttInput } from "./hstt-export";
+import { addRangeNote, buildHstt, canCuText, estimateLines, hsttFileName, lineNote, type HsttInput } from "./hstt-export";
+import { RANGE_NOTE } from "./hstt-text";
 import type { RentItemResult, RentLine } from "./types";
 
 // Parses real MISA / Excel files, which is slow on a busy machine: this file
@@ -399,6 +400,68 @@ describe("buildHstt – variants", () => {
     });
     expect(gt.getCell(`J${row}`).value).toBeNull();
     expect(gt.getCell(`K${row}`).value).toBe("Tính cuối kỳ");
+  });
+});
+
+describe("buildHstt – custom date range (A4)", () => {
+  const range: HsttInput = { ...t08Input, month: null, period: { from: "2026-08-01", to: "2026-08-15" }, transport: [], deductions: [] };
+  let wb: ExcelJS.Workbook;
+  let result: Awaited<ReturnType<typeof buildHstt>>;
+  beforeAll(async () => {
+    result = await buildHstt(range, template, { debtForm: "xncn" });
+    wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(result.buffer as unknown as ArrayBuffer);
+  });
+  const text = (sheet: string, addr: string) => String(plain(wb.getWorksheet(sheet)!.getCell(addr).value) ?? "");
+
+  it("keeps ĐNTT, Giá trị and Khối lượng only, with no closing debt", () => {
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["ĐNTT", "Giá trị", "Khối lượng"]);
+    expect(result.closingDebt).toBeNull();
+    expect(result.fileName).toMatch(/^HSTT 01\.08\.2026-15\.08\.2026 - .+ - TP\.xlsx$/);
+  });
+
+  it("says the dates instead of the month", () => {
+    expect(text("Giá trị", "A5")).toBe("Từ ngày 01/08/2026 đến ngày 15/08/2026");
+    expect(text("Khối lượng", "A7")).toBe("Từ ngày 01/08/2026 đến ngày 15/08/2026");
+    expect(text("ĐNTT", "A13")).toBe("- Căn cứ Biên bản đối chiếu giá trị thuê thiết bị từ ngày 01/08/2026 đến ngày 15/08/2026;");
+    expect(text("Giá trị", "A10")).toContain("khối lượng thuê thiết bị từ ngày 01/08/2026 đến ngày 15/08/2026");
+    for (const ws of wb.worksheets) {
+      ws.eachRow((row) =>
+        row.eachCell((c) => {
+          expect(String(plain(c.value) ?? ""), `${ws.name}!${c.address}`).not.toMatch(/\{\{|[Tt]háng \d/);
+        }),
+      );
+    }
+  });
+
+  it(`marks every sheet "${RANGE_NOTE}"`, () => {
+    expect(text("Giá trị", "A6")).toBe(RANGE_NOTE);
+    expect(text("Khối lượng", "A8")).toBe(RANGE_NOTE);
+    expect(text("ĐNTT", "A9")).toBe(RANGE_NOTE);
+    expect(wb.getWorksheet("Giá trị")!.model.merges).toContain("A6:K6");
+    expect(wb.getWorksheet("Giá trị")!.getCell("A6").font?.italic).toBe(true);
+  });
+
+  it("puts the note in the page header when no row is free under the title", () => {
+    const ws = new ExcelJS.Workbook().addWorksheet("X");
+    ws.getCell("A1").value = "TIÊU ĐỀ";
+    ws.getCell("A1").font = { size: 16 };
+    for (let r = 2; r <= 5; r++) ws.getCell(`A${r}`).value = `dòng ${r}`;
+    expect(addRangeNote(ws)).toBe("header");
+    expect(ws.headerFooter.oddHeader).toContain(RANGE_NOTE);
+  });
+
+  it("names the file after the dates", () => {
+    expect(hsttFileName(null, "Việt Panel", { from: "2026-08-01", to: "2026-08-15" })).toBe(
+      "HSTT 01.08.2026-15.08.2026 - Việt Panel - TP.xlsx",
+    );
+    expect(hsttFileName("2026-08", "Việt Panel", { from: "2026-07-26", to: "2026-08-25" })).toBe("HSTT T08.2026 - Việt Panel - TP.xlsx");
+  });
+
+  it("keeps a billing month exactly as before", async () => {
+    const month = await buildHstt(t08Input, template, { debtForm: "xncn" });
+    expect(month.closingDebt).not.toBeNull();
+    expect(month.fileName).toMatch(/^HSTT T08\.2026 - /);
   });
 });
 

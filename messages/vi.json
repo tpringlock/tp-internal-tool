@@ -1472,7 +1472,7 @@
     "missing": {
       "manualPeriod": "Kỳ {month} đã làm HSTT bằng tay (trước khi chạy trên web)",
       "notConfirmed": "Bản tính chưa được xác nhận",
-      "notMonth": "Bản tính theo khoảng ngày (HSTT chỉ theo kỳ)",
+      "voided": "Bản tính đã hủy",
       "demo": "Hợp đồng giả định",
       "company": "Chưa có thông tin công ty (Bên B)",
       "companyField": "Thông tin công ty thiếu: {field}",
@@ -1527,7 +1527,9 @@
       "mismatch": "Tổng hóa đơn trừ tổng thanh toán là {total}đ, khác nợ ban đầu {expected}đ.",
       "mismatchExport": "Lịch sử công nợ trước khi dùng web ({total}đ) không còn khớp nợ ban đầu ({expected}đ). Sửa ở tab HSTT của hợp đồng rồi tải lại.",
       "saved": "Đã lưu lịch sử công nợ."
-    }
+    },
+    "rangeHsttNote": "Bản tính theo khoảng ngày: HSTT gồm Giấy đề nghị thanh toán, Giá trị và Khối lượng, không có biên bản công nợ, không vận chuyển và giảm trừ. File ghi rõ “Bản theo khoảng ngày, không thay cho HSTT kỳ”; bản này không xác nhận được và không vào công nợ.",
+    "downloadHsttRange": "Tải HSTT (3 biểu)"
   },
   "BillingPresets": {
     "title": "Mẫu kỳ",

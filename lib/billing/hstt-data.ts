@@ -209,15 +209,26 @@ export interface HsttMissing {
 const COMPANY_REQUIRED = ["ten_in_hoa", "mst", "so_tk", "dai_dien"] as const;
 const CUSTOMER_REQUIRED = ["ten_in_hoa", "ten_thuong"] as const;
 
-/** Everything that stops an HSTT from being generated, in display order. */
+/**
+ * Everything that stops an HSTT from being generated, in display order.
+ *
+ * A calculation over a custom date range (no billing month, A4) gets an HSTT
+ * without the debt statement: it is never confirmed (only billing months
+ * are) and stays out of the debt chain, so it only needs not to be voided,
+ * and no opening debt.
+ */
 export function hsttMissing(d: HsttContextData): HsttMissing[] {
+  const range = !d.periodMonth;
   // A month done by hand already has its HSTT: nothing else matters.
   if (d.periodMonth && d.openingMonth && d.periodMonth <= d.openingMonth) {
     return [{ key: "manualPeriod", values: { month: d.periodMonth } }];
   }
   const out: HsttMissing[] = [];
-  if (d.calcStatus !== "confirmed") out.push({ key: "notConfirmed" });
-  if (!d.periodMonth) out.push({ key: "notMonth" });
+  if (range) {
+    if (d.calcStatus === "voided") out.push({ key: "voided" });
+  } else if (d.calcStatus !== "confirmed") {
+    out.push({ key: "notConfirmed" });
+  }
   if (d.isDemo) out.push({ key: "demo" });
 
   if (!d.company) out.push({ key: "company" });
@@ -237,7 +248,7 @@ export function hsttMissing(d: HsttContextData): HsttMissing[] {
     for (const f of CUSTOMER_REQUIRED) if (!d.customer[f].trim()) out.push({ key: "customerField", values: { field: f } });
   }
 
-  if (d.openingValue === null) {
+  if (!range && d.openingValue === null) {
     const m = d.openingSource.kind === "missing" ? d.openingSource.month : null;
     out.push(m ? { key: "openingMissingMonth", values: { month: m } } : { key: "openingNone" });
   }

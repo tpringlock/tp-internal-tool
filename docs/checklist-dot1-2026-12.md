@@ -94,10 +94,13 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### A4. HSTT theo khoảng ngày tùy chọn
 
-- [ ] Cho tải HSTT với bản tính theo khoảng ngày tùy chọn. Tiêu đề và tên file ghi "từ … đến …", có dòng "Bản theo khoảng ngày, không thay cho HSTT kỳ".
-- [ ] Bản này không xác nhận được và không vào chuỗi công nợ.
-- [ ] Rà mọi chỗ đang chặn tải HSTT.
-- [ ] Test: nợ đầu kỳ và nợ cuối kỳ các kỳ chuẩn không đổi.
+- [x] Cho tải HSTT với bản tính theo khoảng ngày tùy chọn. Tiêu đề và tên file ghi "từ … đến …", có dòng "Bản theo khoảng ngày, không thay cho HSTT kỳ".
+  - Đã chốt (07/12/2026): gồm ĐNTT + Giá trị + Khối lượng, không có biên bản công nợ; vận chuyển, giảm trừ để trống.
+- [x] Bản này không xác nhận được và không vào chuỗi công nợ.
+- [x] Rà mọi chỗ đang chặn tải HSTT.
+- [x] Test: nợ đầu kỳ và nợ cuối kỳ các kỳ chuẩn không đổi.
+- [x] Viết bản nháp migration 0049 (`supabase/drafts/`): nhật ký tải HSTT có thêm loại `range` + từ ngày / đến ngày; tháng và nợ cuối kỳ được để trống chỉ với loại này. Anh chọn cách này (07/12/2026) thay vì chỉ ghi activity log.
+- [ ] **(anh)** Duyệt SQL 0049, rồi em chuyển sang `supabase/migrations/` và chạy trên DB dev.
 
 ### Kiểm tra và đưa lên (bản 1)
 
@@ -107,7 +110,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 - [ ] Trước khi apply production:
   - chạy các file backup billing;
   - `check-real-contracts.sql` phải đúng mốc trong `CLAUDE.md`.
-- [ ] **(anh)** Apply 0048 lên production (`--dry-run` chỉ liệt kê 0048).
+- [ ] **(anh)** Apply 0048 + 0049 lên production (`--dry-run` chỉ liệt kê 0048 và 0049).
 - [ ] Sau khi apply:
   - `check-real-contracts.sql` vẫn đúng mốc;
   - `billing-verify-recalc` ra **0 khác biệt**;
