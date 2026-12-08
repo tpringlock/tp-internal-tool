@@ -53,6 +53,24 @@ describe("readPartnerSheet", () => {
     expect(s.errors).toEqual(["Sheet KHACH_HANG chưa có dòng dữ liệu nào."]);
   });
 
+  it("reads the supplier sheet: Mã NCC is the code, relation columns are kept as text", async () => {
+    const buf = await book((wb) => {
+      const ws = wb.addWorksheet("NHA_CUNG_CAP");
+      ws.addRow(["Mã NCC", "Tên công ty (in hoa)", "Cho TP thuê", "Thuê của TP", "Mua bán"]);
+      ws.addRow(["NCC0088", "CÔNG TY NCC", "Có", "", "Không"]);
+    });
+    const s = await readPartnerSheet(buf, "NHA_CUNG_CAP");
+    expect(s.errors).toEqual([]);
+    expect(s.fields).toEqual(["code", "name", "rents_to_tp", "rents_from_tp", "trades_with_tp"]);
+    expect(s.rows[0].values).toEqual({
+      code: "NCC0088",
+      name: "CÔNG TY NCC",
+      rents_to_tp: "Có",
+      rents_from_tp: "",
+      trades_with_tp: "Không",
+    });
+  });
+
   it("a file that is not xlsx is a file error", async () => {
     const s = await readPartnerSheet(Buffer.from("not a workbook"), "KHACH_HANG");
     expect(s.errors[0]).toContain("Không đọc được file");

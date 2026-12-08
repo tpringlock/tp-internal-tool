@@ -26,7 +26,10 @@ export default async function DocumentsLayout({
   const [counts, clientRes] = await Promise.all([
     documentCountsByClient(supabase),
     canManage
-      ? supabase.from("clients").select("id, name")
+      ? // Suppliers (B3) get their own area in C2; until then only customers are
+        // listed up front. A supplier that already holds documents still shows
+        // through the counts below.
+        supabase.from("clients").select("id, name").eq("is_customer", true)
       : Promise.resolve({ data: [] as { id: string; name: string }[] }),
   ]);
 

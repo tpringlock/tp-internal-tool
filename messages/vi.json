@@ -1913,7 +1913,7 @@
     "errNotFound": "Không tìm thấy đối tác hoặc bạn không có quyền sửa.",
     "errSaveFailed": "Không lưu được đối tác.",
     "importTitle": "Nhập danh mục đối tác từ Excel",
-    "importSubtitle": "Đọc sheet KHACH_HANG của file mẫu. Cột không có trong file thì giữ nguyên, ô để trống thì xóa giá trị cũ. Xem trước từng dòng rồi mới lưu.",
+    "importSubtitle": "Đọc sheet KHACH_HANG hoặc NHA_CUNG_CAP của file mẫu, mỗi lần một sheet. Cột không có trong file thì giữ nguyên, ô để trống thì xóa giá trị cũ. Xem trước từng dòng rồi mới lưu.",
     "chooseFile": "Chọn file Excel (.xlsx)",
     "chooseFileHint": "File mẫu danh mục đối tác, hoặc file Xuất danh mục đã sửa",
     "errChooseFile": "Hãy chọn file Excel.",
@@ -1947,6 +1947,12 @@
     "mergeInto": "Ghép vào {code} ({name})",
     "confirmImport": "Lưu: thêm {inserted}, cập nhật {updated}",
     "fixErrorsFirst": "Sửa các dòng lỗi trong file rồi chọn lại file.",
-    "nothingToImport": "File không có thay đổi nào."
+    "nothingToImport": "File không có thay đổi nào.",
+    "sheetLabel": "Sheet cần nhập",
+    "sheetCustomers": "Khách hàng (KHACH_HANG)",
+    "sheetCustomersHint": "Bật vai trò khách hàng cho mọi dòng.",
+    "sheetSuppliers": "Nhà cung cấp (NHA_CUNG_CAP)",
+    "sheetSuppliersHint": "Bật vai trò nhà cung cấp và ghi quan hệ với TP. Cùng mã với khách hàng = cùng một đối tác.",
+    "relationFilter": "Quan hệ với TP"
   }
 }

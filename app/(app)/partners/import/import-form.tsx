@@ -15,6 +15,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { CUSTOMER_SHEET, SUPPLIER_SHEET } from "@/lib/partners/partner-sheet";
+import type { PartnerSheetName } from "@/lib/partners/partner-import";
 import { useActionCall } from "@/components/ui/use-form-action";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +33,7 @@ export function PartnerImportForm() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [merges, setMerges] = useState<Record<number, string>>({});
+  const [sheet, setSheet] = useState<PartnerSheetName>(CUSTOMER_SHEET);
   const [last, setLast] = useState<"preview" | "confirm">("preview");
   const [previewState, preview, previewing] = useActionCall<PartnerImportState>(previewPartnerImport, {}, {
     resetOnFailure: true,
@@ -48,15 +51,16 @@ export function PartnerImportForm() {
     {},
   );
 
-  const formData = (f: File, m: Record<number, string>) => {
+  const formData = (f: File, m: Record<number, string>, s: PartnerSheetName = sheet) => {
     const fd = new FormData();
     fd.append("file", f);
+    fd.append("sheet", s);
     for (const [row, id] of Object.entries(m)) if (id) fd.append(`merge_${row}`, id);
     return fd;
   };
-  const runPreview = (f: File, m: Record<number, string>) => {
+  const runPreview = (f: File, m: Record<number, string>, s: PartnerSheetName = sheet) => {
     setLast("preview");
-    preview(formData(f, m));
+    preview(formData(f, m, s));
   };
 
   const state = last === "confirm" ? confirmState : previewState;
@@ -65,6 +69,37 @@ export function PartnerImportForm() {
 
   return (
     <div className="space-y-5">
+      <fieldset className="space-y-2 rounded-2xl border border-slate-200 p-4 text-sm">
+        <legend className="px-1 font-medium text-slate-700">{t("sheetLabel")}</legend>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          {([CUSTOMER_SHEET, SUPPLIER_SHEET] as const).map((s) => (
+            <label key={s} className="flex cursor-pointer items-start gap-2">
+              <input
+                type="radio"
+                name="sheet"
+                value={s}
+                checked={sheet === s}
+                disabled={busy}
+                onChange={() => {
+                  setSheet(s);
+                  setMerges({});
+                  if (file) runPreview(file, {}, s);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block font-medium text-slate-900">
+                  {s === CUSTOMER_SHEET ? t("sheetCustomers") : t("sheetSuppliers")}
+                </span>
+                <span className="block text-xs text-slate-500">
+                  {s === CUSTOMER_SHEET ? t("sheetCustomersHint") : t("sheetSuppliersHint")}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <label
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center hover:border-primary/60 hover:bg-primary/5",

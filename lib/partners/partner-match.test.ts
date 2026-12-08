@@ -101,6 +101,15 @@ describe("matchPartners", () => {
     ]);
   });
 
+  it("an empty relation cell clears it; an absent relation column keeps it", () => {
+    const supplier = [{ ...EXISTING[1], is_supplier: true, rents_to_tp: true, trades_with_tp: true }];
+    const cleared = matchPartners(
+      sheet(["code", "name", "rents_to_tp"], [{ code: "KH-0001", name: "CÔNG TY ABC", rents_to_tp: "" }], "NHA_CUNG_CAP"),
+      supplier,
+    );
+    expect(cleared.rows[0].changes).toEqual([{ field: "rents_to_tp", before: true, after: false }]);
+  });
+
   it("supplier sheet on an existing customer adds the supplier role and keeps the customer one", () => {
     const p = matchPartners(sheet(["code", "name"], [{ code: "KH-0001", name: "CÔNG TY ABC" }], "NHA_CUNG_CAP"), EXISTING);
     expect(p.rows[0].changes).toEqual([{ field: "is_supplier", before: false, after: true }]);
