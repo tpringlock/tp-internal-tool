@@ -17,7 +17,7 @@ import {
   type PartnerImportPreview,
 } from "@/lib/partners/partner-match";
 import { loadMisaPartnerCodes, loadPartners } from "@/lib/partners/partners-server";
-import { CUSTOMER_SHEET } from "@/lib/partners/partner-sheet";
+import { CUSTOMER_SHEET, SUPPLIER_SHEET } from "@/lib/partners/partner-sheet";
 
 /** Postgres unique-violation error code. */
 const UNIQUE_VIOLATION = "23505";
@@ -148,10 +148,9 @@ function mergesOf(formData: FormData): Record<number, string> {
   return out;
 }
 
+/** Which sheet to import: customers (B2) or suppliers (B3). One sheet per import. */
 function sheetOf(formData: FormData): PartnerSheetName {
-  // B3 adds the supplier sheet; B2 imports customers only.
-  void formData;
-  return CUSTOMER_SHEET;
+  return formData.get("sheet") === SUPPLIER_SHEET ? SUPPLIER_SHEET : CUSTOMER_SHEET;
 }
 
 async function readAndMatch(file: File, sheet: PartnerSheetName, merges: Record<number, string>) {

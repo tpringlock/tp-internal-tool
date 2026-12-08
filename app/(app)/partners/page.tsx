@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
 type RoleFilter = "" | "customer" | "supplier";
+const RELATIONS = ["rents_to_tp", "rents_from_tp", "trades_with_tp"] as const;
+type Relation = (typeof RELATIONS)[number];
 
 const linkButton =
   "inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:border-primary hover:text-primary";
@@ -21,24 +23,29 @@ const linkButton =
 export default async function PartnersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string; role?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; role?: string; rel?: string }>;
 }) {
   const user = await requirePartnerViewer();
   const canEdit = canEditPartners(user.profile.role);
   const sp = await searchParams;
   const pageNum = Math.max(1, Number(sp.page) || 1);
   const role: RoleFilter = sp.role === "customer" || sp.role === "supplier" ? sp.role : "";
+  const rel = RELATIONS.find((r) => r === sp.rel) ?? null;
   const term = (sp.q ?? "").trim();
   const from = (pageNum - 1) * PAGE_SIZE;
 
   const supabase = await createClient();
   let query = supabase
     .from("clients")
-    .select("id, code, name, tax_code, phone, is_customer, is_supplier", { count: "exact" })
+    .select("id, code, name, tax_code, is_customer, is_supplier, rents_to_tp, rents_from_tp, trades_with_tp", {
+      count: "exact",
+    })
     .order("code")
     .range(from, from + PAGE_SIZE - 1);
   if (role === "customer") query = query.eq("is_customer", true);
   if (role === "supplier") query = query.eq("is_supplier", true);
+  // A relation only exists on suppliers (0050 check), so it implies the supplier role.
+  if (rel) query = query.eq(rel, true);
   if (term) {
     // Strip PostgREST or() delimiters so user input can't break the filter.
     const like = `%${term.replace(/[,()]/g, " ")}%`;
@@ -52,6 +59,7 @@ export default async function PartnersPage({
     const qs = new URLSearchParams();
     if (term) qs.set("q", term);
     if (role) qs.set("role", role);
+    if (rel) qs.set("rel", rel);
     qs.set("page", String(p));
     return `/partners?${qs.toString()}`;
   };
@@ -110,6 +118,19 @@ export default async function PartnersPage({
                 <option value="supplier">{t("roleSupplier")}</option>
               </Select>
             </div>
+            <div className="w-full sm:w-48">
+              <label htmlFor="partner-rel" className="mb-1 block text-xs font-medium text-slate-500">
+                {t("relationFilter")}
+              </label>
+              <Select id="partner-rel" name="rel" defaultValue={rel ?? ""}>
+                <option value="">{t("roleAll")}</option>
+                {RELATIONS.map((r) => (
+                  <option key={r} value={r}>
+                    {t(`fields.${r}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <Button type="submit" variant="secondary" className="w-full sm:w-auto">
               {t("filter")}
             </Button>
@@ -124,8 +145,8 @@ export default async function PartnersPage({
         <CardBody className="p-0">
           {partners.length === 0 ? (
             <p className="px-5 py-6 text-sm text-slate-500">
-              {term || role ? t("noMatch") : t("empty")}{" "}
-              {(term || role) && (
+              {term || role || rel ? t("noMatch") : t("empty")}{" "}
+              {(term || role || rel) && (
                 <Link href="/partners" className="font-medium text-primary underline hover:text-primary-hover">
                   {t("clearFilter")}
                 </Link>
@@ -162,6 +183,13 @@ export default async function PartnersPage({
                         {p.is_customer && <RoleBadge label={t("roleCustomer")} />}
                         {p.is_supplier && <RoleBadge label={t("roleSupplier")} supplier />}
                       </span>
+                      {p.is_supplier && RELATIONS.some((r) => p[r]) && (
+                        <span className="mt-1 block text-xs text-slate-500">
+                          {RELATIONS.filter((r: Relation) => p[r])
+                            .map((r) => t(`fields.${r}`))
+                            .join(" · ")}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}

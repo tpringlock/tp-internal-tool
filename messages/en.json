@@ -1913,7 +1913,7 @@
     "errNotFound": "Partner not found or you may not edit it.",
     "errSaveFailed": "Could not save the partner.",
     "importTitle": "Import partners from Excel",
-    "importSubtitle": "Reads sheet KHACH_HANG of the template. A missing column keeps the stored value, an empty cell clears it. Every row is previewed before saving.",
+    "importSubtitle": "Reads sheet KHACH_HANG or NHA_CUNG_CAP of the template, one sheet per import. A missing column keeps the stored value, an empty cell clears it. Every row is previewed before saving.",
     "chooseFile": "Choose an Excel file (.xlsx)",
     "chooseFileHint": "The partner template, or an edited catalogue export",
     "errChooseFile": "Choose an Excel file.",
@@ -1947,6 +1947,12 @@
     "mergeInto": "Merge into {code} ({name})",
     "confirmImport": "Save: add {inserted}, update {updated}",
     "fixErrorsFirst": "Fix the rows with errors in the file, then choose it again.",
-    "nothingToImport": "The file changes nothing."
+    "nothingToImport": "The file changes nothing.",
+    "sheetLabel": "Sheet to import",
+    "sheetCustomers": "Customers (KHACH_HANG)",
+    "sheetCustomersHint": "Turns on the customer role for every row.",
+    "sheetSuppliers": "Suppliers (NHA_CUNG_CAP)",
+    "sheetSuppliersHint": "Turns on the supplier role and records the relations with TP. Same code as a customer = the same partner.",
+    "relationFilter": "Relation with TP"
   }
 }
