@@ -125,19 +125,20 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### B2, B3, B4. Danh mục đối tác
 
-- [ ] Viết thiết kế chi tiết:
+- [x] Viết thiết kế chi tiết (`docs/thiet-ke-b2-b4-doi-tac.md`):
   - bảng dữ liệu, quyền;
   - cách ghép `clients` với `billing_customers`;
   - cách chuyển dữ liệu đang có.
-- [ ] **(anh)** Duyệt thiết kế.
-- [ ] Viết bản nháp migration 0050 + file revert. Cập nhật `lib/db/types.ts`.
-- [ ] Script chuyển dữ liệu đang có:
-  - có chế độ chạy thử (dry-run);
-  - liệt kê các dòng không tự ghép được để anh chọn.
-- [ ] Nhập Excel theo file mẫu B1: xem trước thêm mới / cập nhật / lỗi; cột vắng thì giữ nguyên giá trị cũ.
-- [ ] Trang danh mục đối tác: vai trò khách hàng / nhà cung cấp, nhóm quan hệ, danh sách công trình.
-- [ ] Gắn hợp đồng bill với công trình (B4). Bên A trên HSTT lấy từ danh mục đối tác.
-- [ ] Test: nhập Excel, ghép dữ liệu, quyền.
+- [x] **(anh)** Duyệt thiết kế (08/12/2026).
+- [x] Migration 0050 + file revert (`supabase/revert/0050_partners.revert.sql`). Cập nhật `lib/db/types.ts`.
+- [x] Chuyển dữ liệu đang có: chạy luôn trong 0050 (chỉ 2 dòng Bên A: Việt Panel ghép `KH-0159` theo MST, khách TEST của `thacons-01` thành `BENA-*`). Chạy thử = apply trên DB dev + `supabase/revert/check-partners-migration.sql`.
+- [x] Nhập Excel sheet KHACH_HANG theo file mẫu B1: xem trước thêm mới / cập nhật / đổi mã / lỗi, chọn ghép dòng trùng tên; cột vắng thì giữ nguyên giá trị cũ. Xuất danh mục ra đúng bố cục để sửa rồi nhập lại.
+- [x] Trang danh mục đối tác `/partners`: vai trò khách hàng / nhà cung cấp, quan hệ, dự án, hợp đồng dùng làm Bên A.
+- [x] Bên A trên HSTT lấy từ danh mục đối tác (`billing_contract_hstt.client_id`).
+- [ ] B3: nhập sheet NHA_CUNG_CAP, lọc theo quan hệ.
+- [ ] B4: gắn hợp đồng bill với công trình, nhập sheet CONG_TRINH.
+- [x] Test: nhập Excel, ghép dữ liệu, xuất/nhập lại, quyền (`lib/partners/*.test.ts`, `lib/auth/partner-guards.test.ts`).
+- [ ] Chạy 0050 trên DB dev, `check-partners-migration.sql`, thử bằng tài khoản manager / kế toán / Chỉ xem / employee, tải lại HSTT Việt Panel so với bản trước.
 
 ### C1. Thêm loại file
 

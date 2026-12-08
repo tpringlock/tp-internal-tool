@@ -113,11 +113,13 @@ const actionGroups: ActionGroup[] = [
     ],
   },
   {
-    title: "Dự án & Khách hàng — app/actions/projects.ts, clients.ts",
+    title: "Dự án & Đối tác — app/actions/projects.ts, clients.ts, partners.ts",
     actions: [
       { name: "addProject / editProject", description: "Quản lý dự án." },
       { name: "assignMember / unassignMember", description: "Gán / gỡ thành viên khỏi dự án." },
-      { name: "addClient / editClient", description: "Quản lý thư mục khách hàng." },
+      { name: "addClient / deleteClient", description: "Tạo nhanh công ty từ Tài liệu; xóa (admin)." },
+      { name: "createPartner / updatePartner", description: "Thêm, sửa đối tác (admin, manager, kế toán)." },
+      { name: "previewPartnerImport / confirmPartnerImport", description: "Nhập danh mục đối tác từ Excel (xem trước rồi lưu)." },
     ],
   },
   {

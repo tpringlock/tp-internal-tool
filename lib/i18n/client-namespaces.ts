@@ -32,6 +32,8 @@ export const MODULE_NAMESPACES = {
     "MisaSync",
     "MisaTest",
   ],
+  // Partner catalogue (0050); "Admin" for the shared client / project controls.
+  partners: ["Admin", "Partners"],
   billing: ["Billing", "BillingFiles", "BillingNav", "BillingPresets", "BillingAlerts", "BillingPrices", "BillingReports", "DocWorkspace", "Hstt", "HsttTemplates"],
 } as const satisfies Record<string, readonly string[]>;
 

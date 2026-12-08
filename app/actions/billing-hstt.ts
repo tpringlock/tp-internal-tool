@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import type { ZodError } from "zod";
@@ -10,7 +9,6 @@ import { logActivity } from "@/lib/activity";
 import {
   advancesSchema,
   debtHistorySchema,
-  billingCustomerSchema,
   companyProfileSchema,
   contractHsttSchema,
   periodInputsSchema,
@@ -82,100 +80,6 @@ export async function saveCompanyProfile(_prev: FormState, formData: FormData): 
 }
 
 // ---------------------------------------------------------------------------
-// Bên A: customers
-// ---------------------------------------------------------------------------
-
-function parseCustomer(formData: FormData) {
-  return billingCustomerSchema.safeParse(Object.fromEntries(formData));
-}
-
-export async function createBillingCustomer(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireBillingUser();
-  const t = await getTranslations("Hstt");
-  const parsed = parseCustomer(formData);
-  if (!parsed.success) {
-    const tv = await getTranslations("Validation");
-    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("billing_customers")
-    .insert({ ...parsed.data, created_by: user.id, updated_by: user.id })
-    .select("id")
-    .single();
-  if (error || !data) {
-    if (error?.code === UNIQUE_VIOLATION) return { fieldErrors: { mst: [t("errMstInUse")] } };
-    return { error: error ? await userError(error) : t("errSaveFailed") };
-  }
-
-  await logActivity(supabase, {
-    action: "billing.customer_created",
-    entityType: "billing_customer",
-    entityId: data.id,
-    metadata: { name: parsed.data.ten_in_hoa },
-  });
-  revalidateBilling();
-  // Back to the contract that asked for a new customer, if any.
-  const back = String(formData.get("return_to") ?? "");
-  redirect(/^\/billing\/contracts\/[0-9a-f-]{36}\?tab=hstt$/.test(back) ? back : `/billing/customers/${data.id}`);
-}
-
-export async function updateBillingCustomer(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireBillingUser();
-  const t = await getTranslations("Hstt");
-  const id = String(formData.get("id") ?? "");
-  const parsed = parseCustomer(formData);
-  if (!parsed.success) {
-    const tv = await getTranslations("Validation");
-    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("billing_customers")
-    .update({ ...parsed.data, updated_by: user.id })
-    .eq("id", id)
-    .select("id");
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) return { fieldErrors: { mst: [t("errMstInUse")] } };
-    return { error: await userError(error) };
-  }
-  if (!data || data.length === 0) return { error: t("errNotFound") };
-
-  await logActivity(supabase, {
-    action: "billing.customer_updated",
-    entityType: "billing_customer",
-    entityId: id,
-    metadata: { name: parsed.data.ten_in_hoa },
-  });
-  revalidateBilling();
-  return { success: t("customerSaved") };
-}
-
-/** Delete a customer (admin only); refused while a contract uses it. */
-export async function deleteBillingCustomer(_prev: FormState, formData: FormData): Promise<FormState> {
-  const user = await requireBillingUser();
-  const t = await getTranslations("Hstt");
-  if (user.profile.role !== "admin") return { error: t("errAdminOnly") };
-  const id = String(formData.get("id") ?? "");
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("billing_customers").delete().eq("id", id).select("id, ten_in_hoa");
-  if (error) return { error: error.code === FK_VIOLATION ? t("errCustomerInUse") : await userError(error) };
-  if (!data || data.length === 0) return { error: t("errNotFound") };
-
-  await logActivity(supabase, {
-    action: "billing.customer_deleted",
-    entityType: "billing_customer",
-    entityId: id,
-    metadata: { name: data[0].ten_in_hoa },
-  });
-  revalidateBilling();
-  redirect("/billing/customers");
-}
-
-// ---------------------------------------------------------------------------
 // Contract: HSTT fields, transport prices, advances
 // ---------------------------------------------------------------------------
 
@@ -199,7 +103,7 @@ export async function saveContractHstt(_prev: FormState, formData: FormData): Pr
     action: "billing.contract_hstt_saved",
     entityType: "billing_contract",
     entityId: contractId,
-    metadata: { customer_id: fields.customer_id, vat_percent: fields.vat_percent },
+    metadata: { client_id: fields.client_id, vat_percent: fields.vat_percent },
   });
   revalidateBilling();
   return { success: t("contractHsttSaved") };

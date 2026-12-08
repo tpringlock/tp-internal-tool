@@ -11,14 +11,19 @@ import { canCuText } from "@/lib/billing/hstt-text";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
 import { MoneyInput } from "../../money-input";
 import { useFormAction } from "@/components/ui/use-form-action";
 
+/** A partner that can be Bên A (clients, 0050). */
 export interface CustomerOption {
   id: string;
-  ten_in_hoa: string;
-  ten_thuong: string;
+  code: string;
+  name: string;
+  /** "Căn cứ" name: normal-case name, else the printed name. */
+  normalName: string;
+  taxCode: string | null;
 }
 
 /**
@@ -45,14 +50,14 @@ export function ContractHsttForm({
   const [state, formProps, pending] = useFormAction<FormState>(saveContractHstt, {});
   const err = (f: string) => state.fieldErrors?.[f]?.[0];
 
-  const [customerId, setCustomerId] = useState(hstt?.customer_id ?? "");
+  const [customerId, setCustomerId] = useState(hstt?.client_id ?? "");
   const [type, setType] = useState(hstt?.contract_type ?? "Hợp đồng kinh tế");
   const [date, setDate] = useState(hstt?.contract_date ?? "");
   const [override, setOverride] = useState(hstt?.can_cu_override ?? "");
   const customer = customers.find((c) => c.id === customerId);
   const preview = canCuText({
     contract: { type, no: contractNo || "…", date: date || null, canCuOverride: override.trim() || null },
-    customer: { ten_thuong: customer?.ten_thuong || "…" },
+    customer: { ten_thuong: customer?.normalName || "…" },
     company: { ten_thuong: companyTenThuong || "…" },
   });
 
@@ -64,25 +69,27 @@ export function ContractHsttForm({
 
       <fieldset disabled={readOnly} className="grid min-w-0 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
-          <Field label={t("customer")} htmlFor="customer_id" error={err("customer_id")}>
+          <Field label={t("customer")} htmlFor="client_id" error={err("client_id")} hint={t("customerHint")}>
             <div className="flex flex-wrap gap-2">
-              <Select
-                id="customer_id"
-                name="customer_id"
+              <Combobox
+                id="client_id"
+                name="client_id"
                 value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
+                onChange={setCustomerId}
+                options={customers.map((c) => ({
+                  value: c.id,
+                  label: c.name,
+                  description: c.taxCode ? `${c.code} · MST ${c.taxCode}` : c.code,
+                  keywords: [c.code, c.taxCode, c.normalName],
+                }))}
+                placeholder={t("chooseCustomer")}
+                emptyText={t("noCustomerMatch")}
+                disabled={readOnly}
                 className="min-w-0 flex-1"
-              >
-                <option value="">{t("chooseCustomer")}</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.ten_in_hoa}
-                  </option>
-                ))}
-              </Select>
+              />
               {!readOnly && (
                 <Link
-                  href={`/billing/customers/new?contract=${contractId}`}
+                  href={`/partners/new?return_to=${encodeURIComponent(`/billing/contracts/${contractId}?tab=hstt`)}`}
                   className="inline-flex h-10 items-center gap-1.5 rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:border-primary hover:text-primary"
                 >
                   <Plus className="h-4 w-4" aria-hidden />
