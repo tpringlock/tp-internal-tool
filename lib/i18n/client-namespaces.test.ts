@@ -23,6 +23,7 @@ const MODULE_DIRS: Record<string, ClientModule> = {
   "app/(app)/academy": "academy",
   "app/(app)/admin": "admin",
   "app/(app)/billing": "billing",
+  "app/(app)/partners": "partners",
   "app/(auth)": "auth",
 };
 

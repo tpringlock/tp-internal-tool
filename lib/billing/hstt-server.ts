@@ -4,7 +4,6 @@ import type {
   BillingContract,
   BillingContractAdvance,
   BillingContractHstt,
-  BillingCustomer,
   BillingDebtHistory,
   BillingPeriodDeduction,
   BillingPeriodInput,
@@ -25,13 +24,15 @@ import {
 } from "./hstt-data";
 import { closingDebt, computeHsttTotals, debtChain, type HsttTotals } from "./hstt-totals";
 import { debtHistoryTotal, type DebtHistory, type DebtHistoryLine, type LedgerPayment, type LedgerPeriod } from "./hstt-ledger";
-import type { HsttInput } from "./hstt-export";
+import type { HsttCustomer, HsttInput } from "./hstt-export";
+import { BEN_A_COLUMNS, partnerAsBenA, type BenAPartner } from "@/lib/partners/partner-fields";
 
 export interface HsttContext {
   calc: BillingRentCalculation;
   contract: BillingContract;
   hstt: BillingContractHstt | null;
-  customer: BillingCustomer | null;
+  /** Bên A: the contract's partner (clients, 0050) in the HSTT shape. */
+  customer: HsttCustomer | null;
   company: CompanyProfile | null;
   advances: BillingContractAdvance[];
   /** The period's saved inputs (shared by every calculation of the period). */
@@ -101,9 +102,9 @@ export async function loadHsttContext(
   if (!contract) return null;
 
   const inputIds = (inputs ?? []).map((i) => i.id);
-  const [{ data: customer }, { data: transportRows }, { data: deductionRows }, { data: paymentRows }] = await Promise.all([
-    hstt?.customer_id
-      ? supabase.from("billing_customers").select("*").eq("id", hstt.customer_id).maybeSingle()
+  const [{ data: partner }, { data: transportRows }, { data: deductionRows }, { data: paymentRows }] = await Promise.all([
+    hstt?.client_id
+      ? supabase.from("clients").select(BEN_A_COLUMNS).eq("id", hstt.client_id).maybeSingle<BenAPartner>()
       : Promise.resolve({ data: null }),
     inputIds.length
       ? supabase.from("billing_period_transport").select("*").in("period_input_id", inputIds)
@@ -115,6 +116,7 @@ export async function loadHsttContext(
       ? supabase.from("billing_period_payments").select("*").in("period_input_id", inputIds).order("sort_order")
       : Promise.resolve({ data: [] }),
   ]);
+  const customer = partner ? partnerAsBenA(partner) : null;
 
   const transportBy = Map.groupBy(transportRows ?? [], (r) => r.period_input_id);
   const deductionsBy = Map.groupBy(deductionRows ?? [], (r) => r.period_input_id);

@@ -95,7 +95,8 @@ export function BillingNav({
           meta: String(contractCount),
         },
         {
-          href: "/billing/customers",
+          // Bên A lives in the shared partner catalogue (0050).
+          href: "/partners?role=customer",
           label: t("customers"),
           icon: <Building2 aria-hidden />,
           active: under("/billing/customers"),

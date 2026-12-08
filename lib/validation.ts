@@ -1,4 +1,5 @@
 import { z, type ZodError } from "zod";
+import { PARTNER_CODE_MAX, PARTNER_CODE_RE, isValidEmail, normalizeTaxCode } from "@/lib/partners/partner-fields";
 
 // Validation messages are stored as translation keys (resolved against the
 // "Validation" message namespace by `translateFieldErrors` at parse time, in
@@ -78,6 +79,44 @@ export const clientSchema = z.object({
   tax_code: optionalText(20),
   address: optionalText(300),
 });
+
+const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
+
+/** A partner (clients, 0050): the /partners form. */
+export const partnerSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(1, "codeRequired")
+      .max(PARTNER_CODE_MAX, "partnerCodeMax")
+      .regex(PARTNER_CODE_RE, "partnerCodeFormat"),
+    name: z.string().trim().min(1, "nameRequired").max(500, "nameTooLong"),
+    name_normal: optionalText(500),
+    short_name: optionalText(100),
+    tax_code: optionalText(30).transform((v) => normalizeTaxCode(v)),
+    address: optionalText(500),
+    phone: optionalText(100),
+    email: optionalText(200).refine((v) => !v || isValidEmail(v), "emailInvalid"),
+    bank_account: optionalText(100),
+    bank_name: optionalText(300),
+    representative: optionalText(200),
+    representative_title: optionalText(200),
+    contact_name: optionalText(200),
+    contact_phone: optionalText(100),
+    misa_code: optionalText(100),
+    note: optionalText(1000),
+    is_customer: checkbox,
+    is_supplier: checkbox,
+    rents_to_tp: checkbox,
+    rents_from_tp: checkbox,
+    trades_with_tp: checkbox,
+  })
+  .refine((v) => v.is_customer || v.is_supplier, { path: ["is_customer"], message: "partnerRoleRequired" })
+  // Relations only exist for suppliers (0050 clients_relation_check).
+  .transform((v) =>
+    v.is_supplier ? v : { ...v, rents_to_tp: false, rents_from_tp: false, trades_with_tp: false },
+  );
 
 export const projectSchema = z.object({
   name: z.string().trim().min(1, "nameRequired").max(120, "nameTooLong"),
@@ -410,21 +449,6 @@ export const companyProfileSchema = z.object({
   noi_lap: hsttText(100),
 });
 
-/** Bên A (billing_customers, 0038). */
-export const billingCustomerSchema = z.object({
-  ten_in_hoa: z.string().trim().min(1, "nameRequired").max(300, "textTooLong"),
-  ten_thuong: hsttText(300),
-  ten_rut_gon: hsttText(100),
-  dia_chi: hsttText(500),
-  dien_thoai: hsttText(100),
-  so_tk: hsttText(100),
-  ngan_hang: hsttText(300),
-  mst: hsttText(50),
-  dai_dien: hsttText(200),
-  chuc_vu: hsttText(200),
-  note: hsttText(1000),
-});
-
 const monthOrEmpty = z
   .union([z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "monthInvalid"), z.literal("")])
   .nullish()
@@ -434,7 +458,8 @@ const monthOrEmpty = z
 export const contractHsttSchema = z
   .object({
     contract_id: z.string().uuid(),
-    customer_id: z
+    /** Bên A: a partner (clients, 0050). */
+    client_id: z
       .union([z.string().uuid(), z.literal("")])
       .nullish()
       .transform((v) => (v ? v : null)),

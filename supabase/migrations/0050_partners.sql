@@ -1,4 +1,4 @@
--- 0050_partners.sql (DRAFT, not approved yet: keep out of supabase/migrations/)
+-- 0050_partners.sql (approved 08/12/2026)
 --
 -- B2 / B3 / B4: one partner catalogue shared by Documents and Billing.
 -- Design: docs/thiet-ke-b2-b4-doi-tac.md
@@ -81,17 +81,21 @@ update public.billing_customers b
    and c.tax_code is not null
    and regexp_replace(c.tax_code, '\s', '', 'g') = regexp_replace(b.mst, '\s', '', 'g');
 
--- 2b. Fill the matched client's empty fields from Bên A (the client's own
--- non-empty values win; name is never overwritten).
+-- 2b. Bên A values win over the client's (they are what the HSTT prints and
+-- were checked against the hand-made files); a client value is kept only where
+-- Bên A is empty. On 08/12/2026 this changes one field: the address of
+-- KH-0159 (Việt Panel) becomes the HSTT one. The old value is in
+-- backup-partners.sql.
 update public.clients c
-   set name_normal          = coalesce(nullif(btrim(c.name_normal), ''), nullif(b.ten_thuong, '')),
-       short_name           = coalesce(nullif(btrim(c.short_name), ''), nullif(b.ten_rut_gon, '')),
-       address              = coalesce(nullif(btrim(c.address), ''), nullif(b.dia_chi, '')),
-       phone                = coalesce(nullif(btrim(c.phone), ''), nullif(b.dien_thoai, '')),
-       bank_account         = coalesce(nullif(btrim(c.bank_account), ''), nullif(b.so_tk, '')),
-       bank_name            = coalesce(nullif(btrim(c.bank_name), ''), nullif(b.ngan_hang, '')),
-       representative       = coalesce(nullif(btrim(c.representative), ''), nullif(b.dai_dien, '')),
-       representative_title = coalesce(nullif(btrim(c.representative_title), ''), nullif(b.chuc_vu, '')),
+   set name                 = coalesce(nullif(btrim(b.ten_in_hoa), ''), c.name),
+       name_normal          = coalesce(nullif(b.ten_thuong, ''), nullif(btrim(c.name_normal), '')),
+       short_name           = coalesce(nullif(b.ten_rut_gon, ''), nullif(btrim(c.short_name), '')),
+       address              = coalesce(nullif(b.dia_chi, ''), nullif(btrim(c.address), '')),
+       phone                = coalesce(nullif(b.dien_thoai, ''), nullif(btrim(c.phone), '')),
+       bank_account         = coalesce(nullif(b.so_tk, ''), nullif(btrim(c.bank_account), '')),
+       bank_name            = coalesce(nullif(b.ngan_hang, ''), nullif(btrim(c.bank_name), '')),
+       representative       = coalesce(nullif(b.dai_dien, ''), nullif(btrim(c.representative), '')),
+       representative_title = coalesce(nullif(b.chuc_vu, ''), nullif(btrim(c.representative_title), '')),
        note                 = coalesce(nullif(btrim(c.note), ''), nullif(b.note, ''))
   from public.billing_customers b
  where b.client_id = c.id;

@@ -53,7 +53,7 @@ describe("getModulesForRole", () => {
 
   it("sends managers to a section they can open", () => {
     const admin = getModulesForRole("manager").find((m) => m.id === "admin");
-    expect(admin?.href).toBe("/admin/clients");
+    expect(admin?.href).toBe("/admin/projects");
   });
 
   it("sends admins to user management", () => {

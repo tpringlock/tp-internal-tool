@@ -47,17 +47,78 @@ export type Profile = {
   updated_at: string;
 };
 
+/**
+ * A partner (0050): customer and/or supplier. Shared by Documents (the
+ * "công ty" above projects) and Billing (Bên A of the HSTT). Text fields are
+ * null when empty.
+ */
 export type Client = {
   id: string;
+  /** "Tên công ty (in hoa)", printed as Bên A. */
   name: string;
   code: string;
   address: string | null;
   tax_code: string | null;
   phone: string | null;
+  /** "Tên công ty (chữ thường)": the HSTT "Căn cứ" sentence; falls back to name. */
+  name_normal: string | null;
+  /** HSTT file name "HSTT T08.2026 - {short_name} - TP.xlsx". */
+  short_name: string | null;
+  email: string | null;
+  bank_account: string | null;
+  bank_name: string | null;
+  representative: string | null;
+  representative_title: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  misa_code: string | null;
+  note: string | null;
+  is_customer: boolean;
+  is_supplier: boolean;
+  /** B3 relations with TP (suppliers only). */
+  rents_to_tp: boolean;
+  rents_from_tp: boolean;
+  trades_with_tp: boolean;
   created_by: string | null;
+  updated_by: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/**
+ * One row of partners_import (0050): id null = insert; otherwise an update
+ * where an absent key keeps the current value and null clears it.
+ */
+export type PartnerImportPayload = { id: string | null } & Partial<
+  Pick<
+    Client,
+    | "code"
+    | "name"
+    | ClientTextField
+    | "is_customer"
+    | "is_supplier"
+    | "rents_to_tp"
+    | "rents_from_tp"
+    | "trades_with_tp"
+  >
+>;
+
+/** Columns of Client that hold optional text (null = empty). */
+export type ClientTextField =
+  | "address"
+  | "tax_code"
+  | "phone"
+  | "name_normal"
+  | "short_name"
+  | "email"
+  | "bank_account"
+  | "bank_name"
+  | "representative"
+  | "representative_title"
+  | "contact_name"
+  | "contact_phone"
+  | "misa_code"
+  | "note";
 
 export type Project = {
   id: string;
@@ -65,6 +126,8 @@ export type Project = {
   code: string;
   client_id: string;
   status: "active" | "archived";
+  /** Construction site address (0050). */
+  address: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -349,6 +412,8 @@ export type BillingContract = {
   /** A3 day rule (0048): delivery day billed (default), return day billed (default not). */
   count_delivery_day: boolean;
   count_return_day: boolean;
+  /** B4 (0050): construction site this contract belongs to. */
+  project_id: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -534,7 +599,10 @@ export type CompanyProfile = {
   updated_at: string;
 };
 
-/** Bên A. One customer can have several contracts. */
+/**
+ * Bên A before 0050. Frozen (read-only) since 0050: Bên A now lives in
+ * clients; client_id records where each row went.
+ */
 export type BillingCustomer = {
   id: string;
   ten_in_hoa: string;
@@ -549,6 +617,7 @@ export type BillingCustomer = {
   dai_dien: string;
   chuc_vu: string;
   note: string;
+  client_id: string | null;
   created_by: string | null;
   updated_by: string | null;
   created_at: string;
@@ -558,7 +627,10 @@ export type BillingCustomer = {
 /** HSTT fields of a contract (1:1 with billing_contracts, optional). */
 export type BillingContractHstt = {
   contract_id: string;
+  /** Bên A before 0050 (billing_customers); no longer written. */
   customer_id: string | null;
+  /** Bên A (clients) since 0050. */
+  client_id: string | null;
   contract_type: string;
   contract_date: string | null;
   du_an_ten: string;
@@ -796,12 +868,25 @@ export interface Database {
       >;
       clients: Table<
         Client,
-        Insert<Client, "id" | "created_at" | "updated_at" | "created_by" | "address" | "tax_code" | "phone">,
+        Insert<
+          Client,
+          | "id"
+          | "created_at"
+          | "updated_at"
+          | "created_by"
+          | "updated_by"
+          | ClientTextField
+          | "is_customer"
+          | "is_supplier"
+          | "rents_to_tp"
+          | "rents_from_tp"
+          | "trades_with_tp"
+        >,
         Partial<Client>
       >;
       projects: Table<
         Project,
-        Insert<Project, "id" | "created_at" | "updated_at" | "created_by" | "status">,
+        Insert<Project, "id" | "created_at" | "updated_at" | "created_by" | "status" | "address">,
         Partial<Project>
       >;
       project_members: Table<
@@ -998,6 +1083,7 @@ export interface Database {
           | "misa_kho_name"
           | "count_delivery_day"
           | "count_return_day"
+          | "project_id"
           | "created_by"
           | "created_at"
           | "updated_at"
@@ -1114,6 +1200,7 @@ export interface Database {
           | "dai_dien"
           | "chuc_vu"
           | "note"
+          | "client_id"
           | "created_by"
           | "updated_by"
           | "created_at"
@@ -1126,6 +1213,7 @@ export interface Database {
         Insert<
           BillingContractHstt,
           | "customer_id"
+          | "client_id"
           | "contract_type"
           | "contract_date"
           | "du_an_ten"
@@ -1251,6 +1339,10 @@ export interface Database {
       billing_save_price_lines: {
         Args: { p_contract_id: string; p_lines: PriceLinePayload[] };
         Returns: undefined;
+      };
+      partners_import: {
+        Args: { p_rows: PartnerImportPayload[] };
+        Returns: { inserted: number; updated: number };
       };
       billing_import_price_lines: {
         Args: { p_import: PriceImportPayload };

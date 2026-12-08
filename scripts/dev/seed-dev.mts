@@ -252,35 +252,29 @@ const ITEM_INFO: Record<string, { ten: string; dvt: string }> = {
 
 async function ensureBilling(db: SupabaseClient, ids: Record<Role, string>): Promise<void> {
   for (const k of CONTRACTS) {
-    const upper = k.client.name.toLocaleUpperCase("vi");
-    let customer = await must(
-      db.from("billing_customers").select("id").eq("mst", k.client.tax_code).maybeSingle(),
-      `Đọc khách ${k.client.code}`,
+    // Bên A is the partner itself (clients, 0050): fill its HSTT fields once.
+    const customer = await must(
+      db.from("clients").select("id, bank_account").eq("code", k.client.code).single(),
+      `Đọc đối tác ${k.client.code}`,
     );
-    if (!customer) {
-      customer = await must(
+    if (!customer!.bank_account) {
+      await must(
         db
-          .from("billing_customers")
-          .insert({
-            ten_in_hoa: upper,
-            ten_thuong: k.client.name,
-            ten_rut_gon: k.client.code,
-            dia_chi: k.client.address,
-            dien_thoai: k.client.phone,
-            so_tk: "0000000000000",
-            ngan_hang: "Ngân hàng Thử nghiệm - CN Hà Nội",
-            mst: k.client.tax_code,
-            dai_dien: "Ông TEST Đại Diện",
-            chuc_vu: "Giám đốc",
+          .from("clients")
+          .update({
+            name_normal: k.client.name,
+            short_name: k.client.code,
+            bank_account: "0000000000000",
+            bank_name: "Ngân hàng Thử nghiệm - CN Hà Nội",
+            representative: "Ông TEST Đại Diện",
+            representative_title: "Giám đốc",
             note: "Dữ liệu thử nghiệm",
-            created_by: ids.accountant,
             updated_by: ids.accountant,
           })
-          .select("id")
-          .single(),
-        `Tạo khách ${k.client.code}`,
+          .eq("id", customer!.id),
+        `Bên A ${k.client.code}`,
       );
-      console.log(`  + Bên A ${upper}`);
+      console.log(`  + Bên A ${k.client.code}`);
     }
 
     let contract = await must(db.from("billing_contracts").select("id").eq("code", k.code).maybeSingle(), `Đọc hợp đồng ${k.code}`);
@@ -290,7 +284,7 @@ async function ensureBilling(db: SupabaseClient, ids: Record<Role, string>): Pro
           .from("billing_contracts")
           .insert({
             code: k.code,
-            customer_name: upper,
+            customer_name: k.client.name.toLocaleUpperCase("vi"),
             project_name: k.client.project.name,
             contract_no: k.contractNo,
             misa_kho: k.kho,
@@ -321,7 +315,7 @@ async function ensureBilling(db: SupabaseClient, ids: Record<Role, string>): Pro
       db.from("billing_contract_hstt").upsert(
         {
           contract_id: contract!.id,
-          customer_id: customer!.id,
+          client_id: customer!.id,
           contract_type: "Hợp đồng kinh tế",
           contract_date: "2026-01-05",
           du_an_ten: k.client.project.name,

@@ -1,4 +1,4 @@
--- Revert for 0050_partners.sql (DRAFT; moves to supabase/revert/ once 0050 is approved).
+-- Revert for 0050_partners.sql.
 -- Hand-written, NOT a migration: run only on the owner's decision, with the
 -- code from before 0050 deployed first.
 --

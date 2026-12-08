@@ -28,7 +28,8 @@ const SECTIONS: {
     title: "sectionData",
     items: [
       {
-        href: "/admin/clients",
+        // The shared partner catalogue (0050) lives outside the admin layout.
+        href: "/partners",
         key: "clients",
         adminOnly: false,
         Icon: Briefcase,

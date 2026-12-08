@@ -10,6 +10,7 @@ Portal nội bộ của Ringlock TP (ringlocktp.vn). Một app Next.js duy nhấ
 | TP Academy            | `/academy`   | mọi người                                              |
 | Tính hóa đơn tự động  | `/billing`   | admin + accountant; billing_viewer chỉ xem và tải HSTT (trang `/billing/compare`: chỉ admin) |
 | Admin Panel           | `/admin/*`   | admin + manager (users, activity, docs: chỉ admin)     |
+| Đối tác (danh mục chung) | `/partners` | admin, manager, kế toán sửa; billing_viewer chỉ xem (không phải module, link từ Admin và Billing) |
 
 ## Stack
 
@@ -50,13 +51,13 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 
 ## Mô hình dữ liệu
 
-- `clients` (khách hàng, = "công ty" trên UI) → `projects` (dự án, = "thư mục") → `documents` (PDF đã ký).
+- `clients` (đối tác, = "công ty" bên Tài liệu, = Bên A của HSTT từ 0050) → `projects` (dự án, = "thư mục") → `documents` (PDF đã ký). Từ 0050 `clients` là **danh mục đối tác dùng chung** (B2): thêm cột Bên A, `is_customer` / `is_supplier`, quan hệ NCC; mã duy nhất không phân biệt hoa thường, MST duy nhất. Sửa ở `/partners` (`requirePartnerEditor`: admin, manager, kế toán; `requirePartnerViewer` thêm billing_viewer), nhập Excel qua RPC `partners_import` (`lib/partners/`). Thiết kế: `docs/thiet-ke-b2-b4-doi-tac.md`.
 - `project_members`: employee chỉ thấy dự án/tài liệu của dự án mình là thành viên. RLS `project_members` chỉ cho admin đọc toàn bộ.
 - `profiles.role`: `employee` | `manager` | `accountant` | `billing_viewer` | `admin`. `billing_viewer` ("Chỉ xem", 0033/0034) xem được toàn bộ `/billing`, tải file và xuất Excel, không sửa gì; ngoài billing như employee. Role ban đầu lấy từ `app_metadata` (xem migration 0023). `accountant` (kế toán, 0026) chỉ mở thêm `/billing`, không vào Admin Panel; mỗi người chỉ có 1 role.
 - Academy: `courses` → `chapters` → `lessons` (+ quiz, notes, files, progress).
 - `misa_*`: cache dữ liệu từ MISA AMIS (read-only), xem `docs/misa-integration.md`.
 - Billing: `billing_contracts` (1 hợp đồng = 1 kho MISA) → `billing_price_lines` (0036: 1 dòng = 1 mã VT; `ten_vt`/`dvt` theo MISA, `print_name`/`print_dvt` ghi đè khi in HSTT, đơn giá 0 = không tính tiền; gộp thành `ContractConfig` bằng `lib/billing/price-lines.ts`), `billing_price_imports` (nhật ký nhập Excel), `billing_excluded_ranges`, `billing_misa_uploads` (file ở bucket private `billing`) + `billing_misa_month_files` (0035: file theo tháng, phiên bản, 1 bản đang dùng/tháng), `billing_rent_calculations` (nháp → xác nhận → hủy; `total_amount numeric(20,4)`). `billing_contract_items` / `billing_excluded_codes` đã **khóa ghi** từ 0037, chỉ giữ để quay lại. RLS: đọc `private.is_billing_viewer()`, ghi `private.is_billing_user()`.
-- HSTT (0038): `company_profile` (Bên B, 1 dòng id=1, chỉ admin sửa), `billing_customers` (Bên A), `billing_contract_hstt` (1:1 hợp đồng: Bên A, loại/ngày ký, dự án, câu Căn cứ, VAT, `opening_debt` + `opening_debt_month`), `billing_transport_prices`, `billing_contract_advances`, `billing_period_inputs` + `billing_period_transport` + `billing_period_deductions` (dữ liệu kỳ theo hợp đồng + `period_from`). Tiền là `bigint` (VND nguyên).
+- HSTT (0038): `company_profile` (Bên B, 1 dòng id=1, chỉ admin sửa), `billing_customers` (Bên A cũ; **khóa ghi từ 0050**, Bên A nằm ở `clients` qua `billing_contract_hstt.client_id`), `billing_contract_hstt` (1:1 hợp đồng: Bên A, loại/ngày ký, dự án, câu Căn cứ, VAT, `opening_debt` + `opening_debt_month`), `billing_transport_prices`, `billing_contract_advances`, `billing_period_inputs` + `billing_period_transport` + `billing_period_deductions` (dữ liệu kỳ theo hợp đồng + `period_from`). Tiền là `bigint` (VND nguyên).
 - **Dữ liệu giả định** (`is_demo = true`, tên "[GIẢ ĐỊNH] ", đơn giá Excel, chỉ để đối chiếu): ẩn trừ khi bật công tắc, không bao giờ xác nhận được. Seed/xóa: `npm run seed:gia-dinh -- --project=<ref>` / `npm run seed:gia-dinh:xoa -- --project=<ref>` (trên project thật phải thêm `--production`). Kiểm tra hợp đồng thật trước/sau: `supabase/revert/check-real-contracts.sql`.
 
 ## Quy tắc bắt buộc
@@ -119,7 +120,7 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 - ⚠ `.env.local` trỏ tới **PRODUCTION** (`surnokungqebqzzlyrsz`). DB dev chỉ dùng qua `.env.dev` / dev-internal (`docs/moi-truong-dev.md`). `npm run dev`, mọi script và `supabase db query --linked` đều chạm dữ liệu thật: **mọi lệnh ghi lên DB phải hỏi trước** (đọc thì được).
 - Migration:
   - gửi SQL cho chủ dự án duyệt trước;
-  - backup (`supabase/revert/backup-billing.sql`, `backup-billing-gd1.sql`, `backup-billing-hstt.sql` (HSTT 0038 + mẫu kỳ 0040, có dữ liệu thật Bên A/B, dữ liệu kỳ), `backup-billing-debt-history.sql` (0047)) và `check-real-contracts.sql` (so MD5) **trước và sau** khi apply. Các file backup chỉ đọc (`npx supabase db query --linked --read-only -f …`); output để ở `~/tp-backups/` (máy Mac) / `C:\Users\Admin\tp-backups\` (máy Windows), không để trong repo;
+  - backup (`supabase/revert/backup-billing.sql`, `backup-billing-gd1.sql`, `backup-billing-hstt.sql` (HSTT 0038 + mẫu kỳ 0040, có dữ liệu thật Bên A/B, dữ liệu kỳ), `backup-billing-debt-history.sql` (0047), `backup-partners.sql` (0050)) và `check-real-contracts.sql` (so MD5) **trước và sau** khi apply. Các file backup chỉ đọc (`npx supabase db query --linked --read-only -f …`); output để ở `~/tp-backups/` (máy Mac) / `C:\Users\Admin\tp-backups\` (máy Windows), không để trong repo;
   - `npx supabase db push --remote` do chủ dự án tự chạy; `--dry-run` phải chỉ liệt kê đúng file mới.
 - Không sửa 4 file lõi: `lib/billing/engine.ts`, `misa-parser.ts`, `dates.ts`, `merge-ledgers.ts`.
 - Không chạy `supabase/revert/0032_billing_demo_and_decimal.revert.sql`. Dọn dữ liệu giả định chỉ bằng `npm run seed:gia-dinh:xoa -- --project=surnokungqebqzzlyrsz --production`.
@@ -136,6 +137,10 @@ Kế hoạch `docs/ke-hoach-feedback-tp-2026-12.md`, checklist `docs/checklist-d
 - **A7 + A2 (code xong):** tính theo **ngày chứng từ** + **sửa tay ngày phiếu**. Migration **0048** (đã duyệt và apply production 07/12/2026): `billing_rent_calculations.date_basis` (`posting` = mọi bản trước 0048) + `voucher_overrides`, bảng `billing_voucher_overrides` (trigger khóa kỳ đã xác nhận), 2 cột A3 `count_delivery_day` / `count_return_day` trên hợp đồng và bản tính. Code: `lib/billing/ledger-dates.ts` (`computeRentWithDates`), `voucher-overrides.ts`, `pickMonthFilesWithLag` (lấy thêm file tháng sau kỳ). Parser có thêm `docDate` (sửa lõi đã duyệt). Bản tính cũ tính lại vẫn theo ngày hạch toán.
 - **A3:** 2 ô "Tính ngày giao" / "Tính ngày trả" trên hợp đồng, mặc định = cách tính cũ. `lib/billing/day-rules.ts`, áp dụng trong `ledger-dates.ts` (thứ tự: ngày chứng từ → cách tính ngày → sửa tay thắng). Không cần migration mới. Giới hạn: 0048 có check `new_date <> original_date`, nên với hợp đồng đã dời ngày phiếu thì chưa sửa tay được về đúng ngày trên phiếu (`errVoucherDateOnVoucher`).
 - **A4:** bản tính theo khoảng ngày tải được HSTT (ĐNTT + Giá trị + Khối lượng, không biên bản công nợ, không vào chuỗi công nợ, ghi "Bản theo khoảng ngày, không thay cho HSTT kỳ"). Migration **0049** (`0049_billing_hstt_range_exports.sql`, đã duyệt và apply production 07/12/2026): `billing_hstt_exports.kind` (`period`/`range`) + `period_from`/`period_to`, tháng/nợ cuối kỳ để trống chỉ với `range`. Lượt tải theo kỳ không đụng cột mới nên chạy được trước 0049; tải bản theo khoảng ngày cần 0049.
+
+### Đợt 1 bản 2: B2 (danh mục đối tác) code xong ở nhánh `feature/partners`
+
+Thiết kế `docs/thiet-ke-b2-b4-doi-tac.md`. Migration **0050** (`0050_partners.sql`, đã duyệt 08/12/2026, **chưa apply**; deploy code này chỉ sau khi apply): `clients` thành danh mục đối tác, Bên A chuyển sang `billing_contract_hstt.client_id`, `billing_customers` khóa ghi. Backup thêm `supabase/revert/backup-partners.sql`; kiểm tra `check-partners-migration.sql` (`bena_field_diffs` phải rỗng: HSTT in Bên A không đổi). Code: `lib/partners/` (`partner-fields.ts`, `partner-import.ts`, `partner-match.ts`, `partner-export.ts`, `partners-server.ts`), `app/actions/partners.ts`, trang `/partners`, route `/api/partners/{template,export}`. `/admin/clients*`, `/billing/customers*` chỉ còn chuyển hướng. Còn B3 (sheet NCC), B4 (công trình ↔ hợp đồng).
 
 ### Trạng thái: GĐ1 (nền dữ liệu) đã xong
 

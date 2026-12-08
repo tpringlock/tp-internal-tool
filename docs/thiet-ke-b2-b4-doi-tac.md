@@ -62,7 +62,7 @@ Lưu cả lần nhập Excel trong **1 transaction**: lỗi một dòng thì kh�
 
 ## 4. Chuyển dữ liệu đang có (chạy trong 0050)
 
-1. Bên A trùng MST với một công ty → gắn vào công ty đó. Trường nào công ty đang trống thì lấy từ Bên A; tên công ty không bị ghi đè. **Việt Panel → `KH-0159`.**
+1. Bên A trùng MST với một công ty → gắn vào công ty đó. **Giá trị Bên A thắng** (là cái đang in trên HSTT, đã khớp bản làm tay); trường nào Bên A trống thì giữ giá trị của công ty. **Việt Panel → `KH-0159`**: chỉ đổi 1 ô, địa chỉ `KH-0159` thành địa chỉ trên HSTT ("Thôn Đông Phù, Xã Tiên Du, Tỉnh Bắc Ninh, Việt Nam"; địa chỉ cũ bên Tài liệu nằm trong `backup-partners.sql`). Ban đầu bản nháp để giá trị công ty thắng; em đổi lại sau khi so dữ liệu thật (08/12), vì nếu không HSTT Việt Panel sẽ in địa chỉ khác.
 2. Bên A không trùng MST → tạo đối tác mới, mã tạm `BENA-xxxxxxxx`. **Chỉ có "quyền" (khách TEST của `thacons-01`)**: anh đổi mã hoặc để nguyên, vì hợp đồng test không xóa được.
 3. Hợp đồng nào đang có Bên A → `client_id` trỏ sang đối tác tương ứng. HSTT Việt Panel in ra **không đổi một chữ** (test golden + tải lại T09 để so).
 
