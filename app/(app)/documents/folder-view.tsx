@@ -11,6 +11,7 @@ import type { DocType, DocumentZone } from "@/lib/db/types";
 import {
   canCreateSubfolder,
   canRenameFolder,
+  canShareDocument,
   canUploadToFolder,
   folderHref,
   folderLabel,
@@ -25,6 +26,8 @@ import { DocumentTable, type DocumentTableRow } from "./document-table";
 import { FolderGrid } from "./folder-grid";
 import { DeleteFolderButton, NewFolderButton, RenameFolderButton } from "./folder-actions";
 import { ScrollToHighlight } from "./clients/[clientId]/scroll-to-highlight";
+import { ShareSelectionProvider } from "./share-selection";
+import { bundleScopeKey, defaultBundleName } from "@/lib/documents/share-bundles";
 
 const PAGE_SIZE = 25;
 
@@ -138,7 +141,9 @@ export async function FolderView({
     .eq("folder_id", folderId)
     .order("created_at", { ascending: false })
     .range(from, from + PAGE_SIZE - 1);
-  const documents: DocumentTableRow[] = ((data ?? []) as DocRow[]).map((d) => ({ ...d }));
+  // C6: files here may go into a share bundle when the user may share them.
+  const shareScope = canShareDocument(access, folder) ? bundleScopeKey(folder.zone, folder.client_id) : null;
+  const documents: DocumentTableRow[] = ((data ?? []) as DocRow[]).map((d) => ({ ...d, shareScope }));
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -240,21 +245,23 @@ export async function FolderView({
             {tw("fileCount", { count: total })} · {tw("uploadLimit")}
           </p>
         </header>
-        {documents.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-              <FileText className="h-6 w-6" aria-hidden />
-            </span>
-            <p className="text-sm text-slate-500">{children.length > 0 ? t("noFilesHereSub") : tw("noFiles")}</p>
-          </div>
-        ) : (
-          <DocumentTable documents={documents} highlightId={highlight} canDelete={isAdmin} />
-        )}
-        {totalPages > 1 && (
-          <div className="border-t border-slate-100 px-5 py-3">
-            <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${base}?page=${p}`} />
-          </div>
-        )}
+        <ShareSelectionProvider defaultName={defaultBundleName([label, folder.clientName])}>
+          {documents.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <FileText className="h-6 w-6" aria-hidden />
+              </span>
+              <p className="text-sm text-slate-500">{children.length > 0 ? t("noFilesHereSub") : tw("noFiles")}</p>
+            </div>
+          ) : (
+            <DocumentTable documents={documents} highlightId={highlight} canDelete={isAdmin} selectable />
+          )}
+          {totalPages > 1 && (
+            <div className="border-t border-slate-100 px-5 py-3">
+              <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${base}?page=${p}`} />
+            </div>
+          )}
+        </ShareSelectionProvider>
       </section>
     </div>
   );

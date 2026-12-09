@@ -10,6 +10,9 @@ import { formatBytes, formatDateTime } from "@/lib/format";
 import { requestOrigin } from "@/lib/site-url";
 import { labelForAction } from "@/lib/activity-labels";
 import { ShareManager, type ShareLinkView } from "./share-manager";
+import { ShareBundleList } from "../share-bundle-list";
+import { shortShareUrl } from "@/lib/documents/share-code";
+import { loadShareBundles } from "@/lib/documents/share-bundles-server";
 import type { DocType } from "@/lib/db/types";
 import { ModuleEyebrow } from "@/components/page-title";
 import { canShareDocument, folderHref, folderLabel } from "@/lib/documents/folders";
@@ -69,7 +72,7 @@ export default async function DocumentDetailPage({
         .limit(50),
       supabase
         .from("share_links")
-        .select("id, token, expires_at, revoked_at, created_at")
+        .select("id, short_code, expires_at, revoked_at, created_at")
         .eq("document_id", id)
         .order("created_at", { ascending: false }),
     ]);
@@ -92,9 +95,11 @@ export default async function DocumentDetailPage({
   const activity = (activityData ?? []) as unknown as ActivityRow[];
 
   const origin = await requestOrigin();
+  const bundles = await loadShareBundles(supabase, origin, { documentId: doc.id });
+  const tb = await getTranslations("ShareBundles");
   const shareLinks: ShareLinkView[] = (shareData ?? []).map((l) => ({
     id: l.id,
-    url: `${origin}/share/${l.token}`,
+    url: shortShareUrl(origin, l.short_code),
     expires_at: l.expires_at,
     revoked_at: l.revoked_at,
     created_at: l.created_at,
@@ -171,6 +176,12 @@ export default async function DocumentDetailPage({
                 <ShareManager documentId={doc.id} links={shareLinks} />
               ) : (
                 <p className="text-sm text-slate-500">{tf("shareAdminOnly")}</p>
+              )}
+              {bundles.length > 0 && (
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <h3 className="text-sm font-semibold text-slate-900">{tb("inBundles", { count: bundles.length })}</h3>
+                  <ShareBundleList bundles={bundles} />
+                </div>
               )}
             </CardBody>
           </Card>

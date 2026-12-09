@@ -193,6 +193,8 @@ export type ShareLink = {
   id: string;
   document_id: string;
   token: string;
+  /** 12-character base62 code for /s/<code> (0053). */
+  short_code: string;
   expires_at: string;
   revoked_at: string | null;
   created_by: string;
@@ -203,10 +205,32 @@ export type FolderShareLink = {
   id: string;
   client_id: string;
   token: string;
+  /** 12-character base62 code for /s/<code> (0053). */
+  short_code: string;
   expires_at: string;
   revoked_at: string | null;
   created_by: string;
   created_at: string;
+};
+
+/** Several files of one zone + partner behind one short link (C6, 0053). */
+export type ShareBundle = {
+  id: string;
+  name: string;
+  zone: DocumentZone;
+  /** Null only for the Hành chính zone. */
+  client_id: string | null;
+  short_code: string;
+  expires_at: string;
+  revoked_at: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type ShareBundleItem = {
+  bundle_id: string;
+  document_id: string;
+  position: number;
 };
 
 export type Course = {
@@ -956,14 +980,22 @@ export interface Database {
       >;
       share_links: Table<
         ShareLink,
-        Insert<ShareLink, "id" | "created_at" | "token" | "revoked_at">,
+        Insert<ShareLink, "id" | "created_at" | "token" | "short_code" | "revoked_at">,
         Partial<ShareLink>
       >;
       folder_share_links: Table<
         FolderShareLink,
-        Insert<FolderShareLink, "id" | "created_at" | "token" | "revoked_at">,
+        Insert<FolderShareLink, "id" | "created_at" | "token" | "short_code" | "revoked_at">,
         Partial<FolderShareLink>
       >;
+      share_bundles: Table<
+        ShareBundle,
+        // No insert policy: bundles are created by share_bundle_create().
+        Record<string, never>,
+        // Only revoked_at may change (trigger share_bundles_freeze).
+        Partial<Pick<ShareBundle, "revoked_at">>
+      >;
+      share_bundle_items: Table<ShareBundleItem, Record<string, never>, Record<string, never>>;
       activity_log: Table<
         ActivityLog,
         Insert<ActivityLog, "id" | "created_at" | "metadata" | "entity_type" | "entity_id" | "ip" | "actor_user_id">,
@@ -1383,6 +1415,14 @@ export interface Database {
       };
     };
     Functions: {
+      share_bundle_create: {
+        Args: { p_name: string; p_expires_at: string; p_document_ids: string[] };
+        Returns: { id: string; short_code: string }[];
+      };
+      public_company_contact: {
+        Args: Record<string, never>;
+        Returns: Pick<CompanyProfile, "ten_thuong" | "dia_chi" | "dien_thoai" | "email" | "website" | "zalo">[];
+      };
       document_counts_by_client: {
         Args: Record<string, never>;
         Returns: { client_id: string; client_name: string; doc_count: number }[];

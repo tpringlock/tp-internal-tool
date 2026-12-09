@@ -10,6 +10,7 @@ import {
   FolderKanban,
   FolderLock,
   GraduationCap,
+  Link2,
   Receipt,
   ShieldCheck,
   Users,
@@ -25,6 +26,7 @@ type Key =
   | "courses"
   | "users"
   | "documentAccess"
+  | "shares"
   | "activity"
   | "docs"
   | "company";
@@ -69,6 +71,8 @@ const SECTIONS: {
       { href: "/admin/users", key: "users", adminOnly: true, Icon: Users },
       // Who may upload into the Hành chính zone (C2, 0052).
       { href: "/admin/document-access", key: "documentAccess", adminOnly: true, Icon: FolderLock },
+      // Every public share link: one file, partner folder, bundle (C4 + C6, 0053).
+      { href: "/admin/shares", key: "shares", adminOnly: true, Icon: Link2 },
       { href: "/admin/company", key: "company", adminOnly: true, Icon: Building2 },
       {
         href: "/admin/activity",

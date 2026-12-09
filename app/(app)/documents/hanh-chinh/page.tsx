@@ -4,13 +4,15 @@ import { requireUser } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { formatBytes } from "@/lib/format";
 import type { DocType } from "@/lib/db/types";
-import { canCreateTopFolder, folderPathLabel } from "@/lib/documents/folders";
+import { ADMIN_ZONE_NAME, canCreateTopFolder, canUploadAdminZone, folderPathLabel } from "@/lib/documents/folders";
+import { bundleScopeKey, defaultBundleName } from "@/lib/documents/share-bundles";
 import { loadFolderAccess, loadZoneTree } from "@/lib/documents/folders-server";
 import { Pagination } from "@/components/ui/pagination";
 import { DocumentSearch } from "../document-search";
 import { DocumentTable, type DocumentTableRow } from "../document-table";
 import { FolderGrid } from "../folder-grid";
 import { NewFolderButton } from "../folder-actions";
+import { ShareSelectionProvider } from "../share-selection";
 
 const PAGE_SIZE = 25;
 const BASE = "/documents/hanh-chinh";
@@ -60,6 +62,8 @@ export default async function AdminZonePage({ searchParams }: { searchParams: Pr
     files += tree.totals.get(f.id)?.docs ?? 0;
     bytes += tree.totals.get(f.id)?.bytes ?? 0;
   }
+  // Sharing Hành chính files: admins and granted users (0052 / 0053).
+  const shareScope = canUploadAdminZone(access) ? bundleScopeKey("admin", null) : null;
   const documents: DocumentTableRow[] = ((data ?? []) as unknown as DocRow[]).map((d) => ({
     id: d.id,
     canonical_name: d.canonical_name,
@@ -68,6 +72,7 @@ export default async function AdminZonePage({ searchParams }: { searchParams: Pr
     file_size: d.file_size,
     created_at: d.created_at,
     context: folderPathLabel(tree.index, d.folder_id, " › ") || null,
+    shareScope,
   }));
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -117,21 +122,23 @@ export default async function AdminZonePage({ searchParams }: { searchParams: Pr
           <h2 className="text-lg font-bold text-slate-900">{tw("recentTitle")}</h2>
           <p className="text-sm text-slate-500">{tw("fileCount", { count: total })}</p>
         </header>
-        {documents.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-              <FileText className="h-6 w-6" aria-hidden />
-            </span>
-            <p className="text-sm text-slate-500">{tw("noFiles")}</p>
-          </div>
-        ) : (
-          <DocumentTable documents={documents} canDelete={user.profile.role === "admin"} />
-        )}
-        {totalPages > 1 && (
-          <div className="border-t border-slate-100 px-5 py-3">
-            <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${BASE}?page=${p}`} />
-          </div>
-        )}
+        <ShareSelectionProvider defaultName={defaultBundleName([ADMIN_ZONE_NAME])}>
+          {documents.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                <FileText className="h-6 w-6" aria-hidden />
+              </span>
+              <p className="text-sm text-slate-500">{tw("noFiles")}</p>
+            </div>
+          ) : (
+            <DocumentTable documents={documents} canDelete={user.profile.role === "admin"} selectable />
+          )}
+          {totalPages > 1 && (
+            <div className="border-t border-slate-100 px-5 py-3">
+              <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${BASE}?page=${p}`} />
+            </div>
+          )}
+        </ShareSelectionProvider>
       </section>
     </div>
   );
