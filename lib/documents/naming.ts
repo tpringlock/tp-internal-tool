@@ -11,6 +11,9 @@ const DOC_TYPE_FILENAME_LABEL: Record<DocType, string> = {
   handover_minutes: "Biên bản bàn giao",
   correspondence: "Công văn",
   meeting_minutes: "Biên bản họp",
+  decision: "Quyết định",
+  license: "Giấy phép - chứng chỉ",
+  other: "Tài liệu khác",
 };
 
 // Characters not allowed in file names across common filesystems.
@@ -33,7 +36,9 @@ function formatDate(date: Date): string {
 }
 
 export interface CanonicalNameInput {
+  /** Partner name, or "Hành chính" (lib/documents/folders.ts namingSegments). */
   clientName: string;
+  /** Project name, or the top-level folder outside projects. */
   projectName: string;
   docType: DocType;
   date: Date;
@@ -58,7 +63,10 @@ export function buildCanonicalName(input: CanonicalNameInput): string {
   return `${client}_${type}_${project}_${stamp}_${input.disambiguator}.${safeExtension(input.extension)}`;
 }
 
-/** Storage object key: namespaced under the project with a stable file id and the file's extension. */
-export function buildStoragePath(projectId: string, fileId: string, extension?: string): string {
-  return `${projectId}/${fileId}.${safeExtension(extension)}`;
+/**
+ * Storage object key: under the folder (C2; files uploaded before 0052 stay
+ * under their project id) with a stable file id and the file's extension.
+ */
+export function buildStoragePath(folderId: string, fileId: string, extension?: string): string {
+  return `${folderId}/${fileId}.${safeExtension(extension)}`;
 }

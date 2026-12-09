@@ -8,6 +8,7 @@ import {
   Building2,
   FileCode,
   FolderKanban,
+  FolderLock,
   GraduationCap,
   Receipt,
   ShieldCheck,
@@ -18,7 +19,15 @@ import { AsideHeading, WorkspaceAside } from "@/components/workspace-aside";
 import { SidebarNav, type SidebarNavSection } from "@/components/sidebar-nav";
 
 type Key =
-  "clients" | "projects" | "misa" | "courses" | "users" | "activity" | "docs" | "company";
+  | "clients"
+  | "projects"
+  | "misa"
+  | "courses"
+  | "users"
+  | "documentAccess"
+  | "activity"
+  | "docs"
+  | "company";
 
 const SECTIONS: {
   title: "sectionData" | "sectionTraining" | "sectionSystem";
@@ -58,6 +67,8 @@ const SECTIONS: {
     title: "sectionSystem",
     items: [
       { href: "/admin/users", key: "users", adminOnly: true, Icon: Users },
+      // Who may upload into the Hành chính zone (C2, 0052).
+      { href: "/admin/document-access", key: "documentAccess", adminOnly: true, Icon: FolderLock },
       { href: "/admin/company", key: "company", adminOnly: true, Icon: Building2 },
       {
         href: "/admin/activity",

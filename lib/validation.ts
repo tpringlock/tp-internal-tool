@@ -130,6 +130,37 @@ export const siteSchema = projectSchema.extend({
   address: optionalText(500),
 });
 
+// --- Document folders (C2 + C3, 0052) -----------------------------------
+
+const folderName = z
+  .string()
+  .transform((v) => v.replace(/\s+/g, " ").trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "folderNameRequired")
+      .max(120, "folderNameTooLong")
+      .refine((v) => !/[/\\:*?"<>|]/.test(v), "folderNameInvalid"),
+  );
+
+/** New folder: under a parent, or top-level in a zone (partner zones need the partner). */
+export const folderCreateSchema = z
+  .object({
+    parent_id: z.union([z.string().uuid(), z.literal("")]).optional().transform((v) => v || null),
+    zone: z.enum(["admin", "customer", "supplier"]).optional(),
+    client_id: z.union([z.string().uuid(), z.literal("")]).optional().transform((v) => v || null),
+    name: folderName,
+  })
+  .refine((v) => v.parent_id || (v.zone && (v.zone === "admin" || v.client_id)), {
+    message: "folderPlaceRequired",
+    path: ["name"],
+  });
+
+export const folderRenameSchema = z.object({
+  id: z.string().uuid(),
+  name: folderName,
+});
+
 export const memberSchema = z.object({
   project_id: z.string().uuid(),
   user_id: z.string().uuid("chooseUser"),

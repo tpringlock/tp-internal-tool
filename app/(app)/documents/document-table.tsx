@@ -28,6 +28,9 @@ const TYPE_TONE: Record<DocType, string> = {
   handover_minutes: "border-violet-200 bg-violet-50 text-violet-700",
   correspondence: "border-slate-200 bg-slate-50 text-slate-700",
   meeting_minutes: "border-rose-200 bg-rose-50 text-rose-700",
+  decision: "border-orange-200 bg-orange-50 text-orange-700",
+  license: "border-lime-200 bg-lime-50 text-lime-700",
+  other: "border-slate-200 bg-white text-slate-600",
 };
 
 /**

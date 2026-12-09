@@ -20,12 +20,13 @@ export const SHELL_NAMESPACES = [
 
 export const MODULE_NAMESPACES = {
   auth: ["Auth"],
-  documents: ["Admin", "DocTypes", "DocWorkspace", "Documents", "Shares"],
+  documents: ["Admin", "DocFolders", "DocTypes", "DocWorkspace", "Documents", "Shares"],
   academy: ["Academy", "AcademyAdmin", "AcademyNav", "DocWorkspace"],
   admin: [
     "AcademyAdmin",
     "Admin",
     "AdminNav",
+    "DocAccess",
     "DocWorkspace",
     "Hstt",
     "MisaData",
