@@ -75,7 +75,7 @@ Trong migration 0052, chạy 1 lần:
 2. `documents.folder_id` = folder gốc của dự án chứa nó; sau đó đặt `folder_id not null`.
 3. File trong Storage **giữ nguyên đường dẫn**; file mới lưu ở `<folder_id>/<file_id>.<đuôi>`.
 
-Production: 3 dự án → 3 folder gốc, 3 tài liệu được gắn folder. Link share 1 file và link share folder (theo đối tác) đang có vẫn mở được. Kiểm tra trước/sau bằng `supabase/revert/check-document-folders.sql` (chỉ đọc): tài liệu nào chưa có folder, folder nào sai đối tác/dự án so với dự án.
+Production: 3 dự án → 3 folder gốc, 3 tài liệu được gắn folder. Link share 1 file và link share folder (theo đối tác) đang có vẫn mở được. Kiểm tra sau khi chạy bằng `supabase/revert/check-document-folders.sql` (chỉ đọc; trước khi chạy chỉ đếm tài liệu và dự án): tài liệu nào chưa có folder, folder nào sai đối tác/dự án so với dự án.
 
 ## 5. Giao diện
 
