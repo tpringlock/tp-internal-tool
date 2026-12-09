@@ -15,6 +15,8 @@ import {
   fileTypeByName,
 } from "@/lib/documents/file-types";
 import { createClient } from "@/lib/supabase/client";
+import type { DocumentZone } from "@/lib/db/types";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { classifyStorageError } from "@/lib/errors/user-error";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -23,27 +25,34 @@ import { Alert } from "@/components/ui/alert";
 import { useFormStateToast } from "@/components/ui/toast";
 import { useActionFailureMessage } from "@/components/ui/use-form-action";
 
-export interface UploadProject {
+/** A folder the user may upload into (C2), with what the picker and the name preview need. */
+export interface UploadFolder {
   id: string;
-  name: string;
-  clientId: string;
+  zone: DocumentZone;
+  clientId: string | null;
+  /** "Dự án › Nghiệm thu" */
+  path: string;
+  /** "Khách hàng · Việt Panel", "Hành chính" */
+  place: string;
+  /** Canonical name segments (namingSegments). */
   clientName: string;
+  projectName: string;
 }
 
 const NEW_PROJECT = "__new__";
 const STORAGE_BUCKET = "documents";
 
 export function UploadForm({
-  projects,
+  folders,
+  defaultFolderId = "",
+  customers,
   defaultClientId = "",
-  allClients,
-  canCreateProject = false,
 }: {
-  projects: UploadProject[];
+  folders: UploadFolder[];
+  defaultFolderId?: string;
+  /** Customers for "create a new project" (content managers only). */
+  customers?: { id: string; name: string }[];
   defaultClientId?: string;
-  /** Full client list for content managers; falls back to clients derived from projects. */
-  allClients?: { id: string; name: string }[];
-  canCreateProject?: boolean;
 }) {
   const t = useTranslations("Documents");
   const dt = useTranslations("DocTypes");
@@ -54,40 +63,30 @@ export function UploadForm({
   const [file, setFile] = useState<File | null>(null);
   useFormStateToast(state);
 
-  const clients = useMemo(() => {
-    if (allClients) return allClients;
-    const map = new Map<string, string>();
-    for (const p of projects) map.set(p.clientId, p.clientName);
-    return [...map.entries()].map(([id, name]) => ({ id, name }));
-  }, [projects, allClients]);
-
-  // Preselect the client when arriving from its folder, and its project too if
-  // there is only one — only if the user actually has access to it.
-  const initialClientId = clients.some((c) => c.id === defaultClientId)
-    ? defaultClientId
-    : "";
-  const initialProjects = projects.filter(
-    (p) => p.clientId === initialClientId,
+  const canCreateProject = Boolean(customers);
+  const options = useMemo<ComboboxOption[]>(
+    () => [
+      ...(canCreateProject ? [{ value: NEW_PROJECT, label: t("createNewProject") }] : []),
+      ...folders.map((f) => ({ value: f.id, label: f.path, description: f.place, keywords: [f.place] })),
+    ],
+    [folders, canCreateProject, t],
   );
 
-  const [clientId, setClientId] = useState(initialClientId);
-  const [projectId, setProjectId] = useState(
-    initialProjects.length === 1 ? initialProjects[0].id : "",
-  );
+  const [folderId, setFolderId] = useState(defaultFolderId);
+  const [clientId, setClientId] = useState(defaultClientId);
   const [docType, setDocType] = useState<DocType | "">("");
   const [newProjectName, setNewProjectName] = useState("");
   // Checked on selection (extension and size); the server checks the bytes
   // again once the file is in Storage.
   const [fileError, setFileError] = useState<string | null>(null);
 
-  const clientProjects = projects.filter((p) => p.clientId === clientId);
-  const selectedProject = projects.find((p) => p.id === projectId);
-  const creatingProject = projectId === NEW_PROJECT;
+  const selectedFolder = folders.find((f) => f.id === folderId);
+  const creatingProject = folderId === NEW_PROJECT;
 
-  const previewProjectName = creatingProject
-    ? newProjectName.trim()
-    : selectedProject?.name;
-  const previewClientName = clients.find((c) => c.id === clientId)?.name;
+  const previewProjectName = creatingProject ? newProjectName.trim() : selectedFolder?.projectName;
+  const previewClientName = creatingProject
+    ? customers?.find((c) => c.id === clientId)?.name
+    : selectedFolder?.clientName;
 
   const preview =
     previewClientName && previewProjectName && docType
@@ -122,9 +121,10 @@ export function UploadForm({
         setState(prepared);
         return;
       }
-      if (ticket.projectId !== projectId) {
-        // A new project was created: keep it selected if the upload fails.
-        setProjectId(ticket.projectId);
+      if (ticket.folderId !== folderId) {
+        // A new project (and its folder) was created: the page reloads the
+        // folder list so it stays selected if the upload fails.
+        setFolderId(ticket.folderId);
         router.refresh();
       }
       const { error: uploadError } = await createClient()
@@ -138,7 +138,7 @@ export function UploadForm({
         return;
       }
       const finished = await finishDocumentUpload({
-        projectId: ticket.projectId,
+        folderId: ticket.folderId,
         fileId: ticket.fileId,
         extension: ticket.extension,
         docType,
@@ -163,51 +163,36 @@ export function UploadForm({
       {state.error && <Alert tone="error">{state.error}</Alert>}
 
       <Field
-        label={t("client")}
-        htmlFor="client"
-        error={state.fieldErrors?.project_id?.[0]}
+        label={t("folder")}
+        htmlFor="folder"
+        error={state.fieldErrors?.folder_id?.[0]}
+        hint={t("folderHint")}
       >
-        <Select
-          id="client"
-          value={clientId}
-          onChange={(e) => {
-            setClientId(e.target.value);
-            setProjectId("");
-          }}
-        >
-          <option value="" disabled>
-            {t("selectClient")}
-          </option>
-          {clients.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+        <Combobox
+          id="folder"
+          name="folder_id"
+          options={options}
+          value={folderId}
+          onChange={setFolderId}
+          placeholder={t("selectFolder")}
+          emptyText={t("noFolderMatch")}
+        />
       </Field>
 
-      <Field label={t("project")} htmlFor="project">
-        <Select
-          id="project"
-          value={projectId}
-          onChange={(e) => setProjectId(e.target.value)}
-          disabled={!clientId}
-        >
-          <option value="" disabled>
-            {clientId ? t("selectProject") : t("chooseClientFirst")}
-          </option>
-          {clientProjects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
+      {creatingProject && (
+        <Field label={t("client")} htmlFor="client">
+          <Select id="client" name="client_id" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+            <option value="" disabled>
+              {t("selectClient")}
             </option>
-          ))}
-          {canCreateProject && clientId && (
-            <option value={NEW_PROJECT}>{t("createNewProject")}</option>
-          )}
-        </Select>
-      </Field>
-      <input type="hidden" name="project_id" value={projectId} />
-      <input type="hidden" name="client_id" value={clientId} />
+            {customers?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
 
       {creatingProject && (
         <Field

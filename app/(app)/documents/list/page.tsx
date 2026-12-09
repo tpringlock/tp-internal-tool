@@ -10,7 +10,8 @@ import { Card, CardBody } from "@/components/ui/card";
 import { Pagination } from "@/components/ui/pagination";
 import { DOC_TYPES } from "@/lib/documents/constants";
 import { formatBytes, formatDateTime } from "@/lib/format";
-import type { DocType } from "@/lib/db/types";
+import type { DocType, DocumentZone } from "@/lib/db/types";
+import { ADMIN_ZONE_NAME } from "@/lib/documents/folders";
 import { ModuleEyebrow } from "@/components/page-title";
 
 const PAGE_SIZE = 25;
@@ -22,7 +23,12 @@ interface DocRow {
   doc_type: DocType;
   created_at: string;
   file_size: number;
-  projects: { id: string; name: string; clients: { name: string } | null } | null;
+  document_folders: {
+    zone: DocumentZone;
+    name: string | null;
+    clients: { name: string } | null;
+    projects: { name: string } | null;
+  } | null;
   uploader: { full_name: string } | null;
 }
 
@@ -48,7 +54,7 @@ export default async function DocumentsListPage({
     .from("documents")
     .select(
       `id, canonical_name, doc_type, created_at, file_size, mime_type,
-       projects ( id, name, clients ( name ) ),
+       document_folders ( zone, name, clients ( name ), projects ( name ) ),
        uploader:profiles!documents_uploaded_by_fkey ( full_name )`,
       { count: "exact" },
     )
@@ -184,12 +190,12 @@ export default async function DocumentsListPage({
                       data-label={t("project")}
                       className="px-5 py-3 text-slate-600"
                     >
-                      {d.projects?.name ?? "—"}
-                      {d.projects?.clients?.name && (
-                        <div className="text-xs text-slate-500">
-                          {d.projects.clients.name}
-                        </div>
-                      )}
+                      {d.document_folders?.name ?? d.document_folders?.projects?.name ?? "—"}
+                      <div className="text-xs text-slate-500">
+                        {d.document_folders?.zone === "admin"
+                          ? ADMIN_ZONE_NAME
+                          : d.document_folders?.clients?.name}
+                      </div>
                     </td>
                     <td
                       data-label={t("colUploadedBy")}

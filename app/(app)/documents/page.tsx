@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { DocumentSearch } from "./document-search";
 import { DocumentTable, type DocumentTableRow } from "./document-table";
-import type { DocType } from "@/lib/db/types";
+import type { DocType, DocumentZone } from "@/lib/db/types";
+import { ADMIN_ZONE_NAME } from "@/lib/documents/folders";
 
 interface RecentRow {
   id: string;
@@ -14,7 +15,12 @@ interface RecentRow {
   doc_type: DocType;
   file_size: number;
   created_at: string;
-  projects: { name: string; clients: { name: string } | null } | null;
+  document_folders: {
+    zone: DocumentZone;
+    name: string | null;
+    clients: { name: string } | null;
+    projects: { name: string } | null;
+  } | null;
 }
 
 const RECENT_LIMIT = 10;
@@ -32,7 +38,7 @@ export default async function DocumentsPage() {
     .from("documents")
     .select(
       `id, canonical_name, doc_type, file_size, created_at, mime_type,
-       projects ( name, clients ( name ) )`,
+       document_folders ( zone, name, clients ( name ), projects ( name ) )`,
     )
     .order("created_at", { ascending: false })
     .limit(RECENT_LIMIT);
@@ -45,7 +51,11 @@ export default async function DocumentsPage() {
       doc_type: d.doc_type,
       file_size: d.file_size,
       created_at: d.created_at,
-      context: [d.projects?.clients?.name, d.projects?.name]
+      // Partner (or "Hành chính") / the folder it sits in.
+      context: [
+        d.document_folders?.zone === "admin" ? ADMIN_ZONE_NAME : d.document_folders?.clients?.name,
+        d.document_folders?.name ?? d.document_folders?.projects?.name,
+      ]
         .filter(Boolean)
         .join(" / "),
     }),

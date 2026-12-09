@@ -172,16 +172,16 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
   - quyền xem theo cây (RLS);
   - quyền tải lên khu Hành chính do admin cấp;
   - cách chuyển mỗi dự án thành một folder.
-- [ ] **(anh)** Duyệt thiết kế.
-- [ ] Viết bản nháp migration 0052 + file revert + script chuyển dữ liệu (có chạy thử).
-- [ ] Giao diện:
+- [x] **(anh)** Duyệt thiết kế (09/12/2026, theo các đề xuất ở mục 9).
+- [x] Viết bản nháp migration 0052 + file revert + script chuyển dữ liệu (có chạy thử: Postgres cục bộ, RLS từng vai trò, revert rồi chạy lại).
+- [x] Giao diện:
   - thanh bên ba khu;
   - tạo và đổi tên folder;
   - breadcrumb;
   - trên điện thoại chuyển thành drawer.
-- [ ] Admin: trang cấp quyền tải lên khu Hành chính.
-- [ ] Số đếm tài liệu theo folder.
-- [ ] Test quyền: nhân viên, người được cấp quyền, admin.
+- [x] Admin: trang cấp quyền tải lên khu Hành chính (`/admin/document-access`).
+- [x] Số đếm tài liệu theo folder (RPC, cộng dồn folder con).
+- [ ] Test quyền: nhân viên, người được cấp quyền, admin. (Đã test ở DB cục bộ; còn thử trên dev-internal sau khi apply 0052.)
 
 ### C4. Share link mang nhận diện TP
 

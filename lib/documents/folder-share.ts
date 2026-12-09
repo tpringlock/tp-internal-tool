@@ -1,6 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { DocType } from "@/lib/db/types";
+import { folderLabel, folderPath, indexFolders } from "./folders";
+import { loadZoneFolders } from "./folders-server";
 
 export interface SharedFolderFile {
   id: string;
@@ -61,12 +63,14 @@ interface DocRow {
   doc_type: DocType;
   file_size: number;
   created_at: string;
-  projects: { id: string; name: string; client_id: string } | null;
+  folder_id: string;
 }
 
 /**
- * Resolve a folder-share token to the full client folder: every document across
- * the client's projects, grouped by project. Returns null for an invalid token.
+ * Resolve a folder-share token to the full client folder: every document the
+ * client holds in the customer zone (C2: never the supplier or Hành chính
+ * zone), grouped by top-level folder (a project, or a folder of the client).
+ * Returns null for an invalid token.
  */
 export async function resolveFolderShareToken(
   token: string,
@@ -75,24 +79,29 @@ export async function resolveFolderShareToken(
   if (!client) return null;
 
   const admin = createAdminClient();
-  const { data } = await admin
-    .from("documents")
-    .select(
-      "id, canonical_name, mime_type, doc_type, file_size, created_at, projects!inner ( id, name, client_id )",
-    )
-    .eq("projects.client_id", client.clientId)
-    .order("created_at", { ascending: false });
+  const [{ data }, folders] = await Promise.all([
+    admin
+      .from("documents")
+      .select(
+        "id, canonical_name, mime_type, doc_type, file_size, created_at, folder_id, document_folders!inner ( zone, client_id )",
+      )
+      .eq("document_folders.zone", "customer")
+      .eq("document_folders.client_id", client.clientId)
+      .order("created_at", { ascending: false }),
+    loadZoneFolders(admin, "customer", client.clientId),
+  ]);
 
   const rows = (data ?? []) as unknown as DocRow[];
+  const index = indexFolders(folders);
 
   const byProject = new Map<string, SharedFolderProject>();
   for (const row of rows) {
-    if (!row.projects) continue;
-    const p = row.projects;
-    let group = byProject.get(p.id);
+    const top = folderPath(index, row.folder_id)[0];
+    if (!top) continue;
+    let group = byProject.get(top.id);
     if (!group) {
-      group = { id: p.id, name: p.name, documents: [] };
-      byProject.set(p.id, group);
+      group = { id: top.id, name: folderLabel(top), documents: [] };
+      byProject.set(top.id, group);
     }
     group.documents.push({
       id: row.id,
@@ -138,16 +147,16 @@ export async function resolveFolderShareFile(
   const { data } = await admin
     .from("documents")
     .select(
-      "id, storage_path, canonical_name, mime_type, projects!inner ( client_id )",
+      "id, storage_path, canonical_name, mime_type, document_folders!inner ( zone, client_id )",
     )
     .eq("id", documentId)
-    .eq("projects.client_id", client.clientId)
+    .eq("document_folders.zone", "customer")
+    .eq("document_folders.client_id", client.clientId)
     .single<{
       id: string;
       storage_path: string;
       canonical_name: string;
       mime_type: string;
-      projects: { client_id: string } | null;
     }>();
 
   if (!data) return null;

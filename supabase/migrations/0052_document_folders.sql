@@ -1,5 +1,4 @@
--- DRAFT for review (C2 + C3, docs/thiet-ke-c2-c3-khu-folder.md). Not in
--- supabase/migrations/ until approved.
+-- C2 + C3 (docs/thiet-ke-c2-c3-khu-folder.md), approved 09/12/2026.
 --
 -- 0052: three document zones (Hành chính / Khách hàng / Nhà cung cấp) and
 -- nested folders.

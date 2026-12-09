@@ -12,6 +12,8 @@ import { labelForAction } from "@/lib/activity-labels";
 import { ShareManager, type ShareLinkView } from "./share-manager";
 import type { DocType } from "@/lib/db/types";
 import { ModuleEyebrow } from "@/components/page-title";
+import { canShareDocument, folderHref, folderLabel } from "@/lib/documents/folders";
+import { loadFolder, loadFolderAccess, loadFolderPath } from "@/lib/documents/folders-server";
 
 interface DocDetail {
   id: string;
@@ -20,7 +22,7 @@ interface DocDetail {
   created_at: string;
   file_size: number;
   mime_type: string;
-  projects: { name: string; clients: { name: string } | null } | null;
+  folder_id: string;
   uploader: { full_name: string } | null;
 }
 
@@ -37,7 +39,7 @@ export default async function DocumentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
   const t = await getTranslations("Documents");
   const dt = await getTranslations("DocTypes");
@@ -50,8 +52,7 @@ export default async function DocumentDetailPage({
       supabase
         .from("documents")
         .select(
-          `id, canonical_name, doc_type, created_at, file_size, mime_type,
-           projects ( name, clients ( name ) ),
+          `id, canonical_name, doc_type, created_at, file_size, mime_type, folder_id,
            uploader:profiles!documents_uploaded_by_fkey ( full_name )`,
         )
         .eq("id", id)
@@ -75,6 +76,19 @@ export default async function DocumentDetailPage({
 
   if (!doc) notFound();
 
+  // Where it is filed (C2): zone, partner, folder path.
+  const tf = await getTranslations("DocFolders");
+  const [folder, access] = await Promise.all([loadFolder(supabase, doc.folder_id), loadFolderAccess(supabase, user)]);
+  const path = folder ? await loadFolderPath(supabase, folder) : [];
+  const zoneName = folder
+    ? folder.zone === "admin"
+      ? tf("zoneAdmin")
+      : folder.zone === "supplier"
+        ? tf("zoneSupplier")
+        : tf("zoneCustomer")
+    : "—";
+  const canShare = folder ? canShareDocument(access, folder) : false;
+
   const activity = (activityData ?? []) as unknown as ActivityRow[];
 
   const origin = await requestOrigin();
@@ -91,10 +105,10 @@ export default async function DocumentDetailPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link
-            href="/documents"
+            href={folder ? folderHref(folder) : "/documents"}
             className="text-sm text-slate-500 underline hover:text-slate-900"
           >
-            ← {t("title")}
+            ← {folder ? folderLabel(folder) : t("title")}
           </Link>
           <ModuleEyebrow id="documents" className="mt-3" />
           <h1 className="break-all text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -135,11 +149,9 @@ export default async function DocumentDetailPage({
             </CardHeader>
             <CardBody className="space-y-2 text-sm">
               <Detail label={t("type")} value={dt(doc.doc_type)} />
-              <Detail label={t("project")} value={doc.projects?.name ?? "—"} />
-              <Detail
-                label={t("client")}
-                value={doc.projects?.clients?.name ?? "—"}
-              />
+              <Detail label={tf("zone")} value={zoneName} />
+              {folder?.clientName && <Detail label={tf("partner")} value={folder.clientName} />}
+              <Detail label={tf("folder")} value={path.map(folderLabel).join(" › ") || "—"} />
               <Detail
                 label={t("colUploadedBy")}
                 value={doc.uploader?.full_name ?? "—"}
@@ -155,7 +167,11 @@ export default async function DocumentDetailPage({
               <CardTitle>{ts("title")}</CardTitle>
             </CardHeader>
             <CardBody>
-              <ShareManager documentId={doc.id} links={shareLinks} />
+              {canShare || shareLinks.length > 0 ? (
+                <ShareManager documentId={doc.id} links={shareLinks} />
+              ) : (
+                <p className="text-sm text-slate-500">{tf("shareAdminOnly")}</p>
+              )}
             </CardBody>
           </Card>
 

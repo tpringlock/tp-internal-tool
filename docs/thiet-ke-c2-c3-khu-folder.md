@@ -1,6 +1,6 @@
 # Thiết kế C2 + C3: ba khu tài liệu và folder lồng nhau
 
-Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C2, C3 (bản 3). **Chờ anh duyệt.** Migration nháp: `supabase/drafts/0052_document_folders.sql` (+ `0052_document_folders.revert.sql`), chưa nằm trong `supabase/migrations/`.
+Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C2, C3 (bản 3). **Anh duyệt 09/12/2026**, chốt 4 câu hỏi mục 9 theo đề xuất. Migration `supabase/migrations/0052_document_folders.sql`, quay lại: `supabase/revert/0052_document_folders.revert.sql`.
 
 Đã chốt 04/12/2026: khu Hành chính cho mọi tài khoản đang hoạt động xem; chỉ người được admin cấp quyền mới tải lên và tạo folder; xóa vẫn chỉ admin. Khu Khách hàng / Nhà cung cấp theo danh mục đối tác B2/B3, quyền xem giữ như hiện nay.
 
@@ -110,9 +110,9 @@ Production: 3 dự án → 3 folder gốc, 3 tài liệu được gắn folder. 
 - Link share folder hiện nay (theo đối tác): giữ nguyên ý nghĩa = mọi tài liệu của đối tác đó **ở khu Khách hàng**, nhóm theo folder cấp đầu. Không bao giờ lộ tài liệu khu NCC hay Hành chính.
 - Share theo từng folder, link ngắn, giao diện TP: làm ở C4/C6 ngay sau, dựa trên bảng folder này.
 
-## 7. Migration 0052 (nháp, cần duyệt)
+## 7. Migration 0052 (đã duyệt 09/12/2026)
 
-`supabase/drafts/0052_document_folders.sql`, chỉ thêm, không xóa cột/bảng nào:
+`supabase/migrations/0052_document_folders.sql`, chỉ thêm, không xóa cột/bảng nào. Đã chạy thử trên Postgres cục bộ (bảng giả lập tối thiểu): chuyển dữ liệu, RLS theo từng vai trò, revert, chạy lại.
 
 1. Enum `doc_type` thêm `decision`, `license`, `other` (nếu anh duyệt câu hỏi 2).
 2. Bảng `document_folders` + index + trigger thừa hưởng/kiểm tra + RLS.
@@ -132,7 +132,7 @@ Không đụng bảng billing, không đổi `check-real-contracts.sql`.
 - Cấp quyền xem theo từng folder cho từng người (hiện quyền theo khu + thành viên dự án).
 - Thùng rác / khôi phục folder đã xóa.
 
-## 9. Câu hỏi cần anh chốt
+## 9. Câu hỏi đã chốt (09/12/2026: theo đề xuất)
 
 1. **Manager và khu Hành chính:** manager có tự động được tải lên khu Hành chính không? Em đề xuất **không**, admin cấp riêng (đúng chốt 04/12).
 2. **Loại tài liệu:** thêm Quyết định, Giấy phép / chứng chỉ, Tài liệu khác? Hay anh muốn danh sách khác cho khu Hành chính?

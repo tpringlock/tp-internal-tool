@@ -29,7 +29,14 @@ export type DocType =
   | "debt_reconciliation"
   | "handover_minutes"
   | "correspondence"
-  | "meeting_minutes";
+  | "meeting_minutes"
+  // 0052 (C2): usable in every zone.
+  | "decision"
+  | "license"
+  | "other";
+
+/** Document zone (0052): Hành chính / Khách hàng / Nhà cung cấp. */
+export type DocumentZone = "admin" | "customer" | "supplier";
 
 export type CourseStatus = "draft" | "published";
 
@@ -142,7 +149,10 @@ export type ProjectMember = {
 
 export type DocumentRow = {
   id: string;
-  project_id: string;
+  /** Folder the document is filed in (0052). */
+  folder_id: string;
+  /** Mirror of the folder's project, filled by a trigger; null outside projects (0052). */
+  project_id: string | null;
   doc_type: DocType;
   canonical_name: string;
   storage_path: string;
@@ -152,6 +162,31 @@ export type DocumentRow = {
   signed_attested: boolean;
   uploaded_by: string;
   created_at: string;
+};
+
+/**
+ * Folder tree (0052). A child inherits zone / client / project from its
+ * parent (trigger). A project's root folder has project_id set, no parent and
+ * no name (the UI shows the project's name).
+ */
+export type DocumentFolder = {
+  id: string;
+  zone: DocumentZone;
+  client_id: string | null;
+  project_id: string | null;
+  parent_id: string | null;
+  name: string | null;
+  depth: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Users allowed to upload / create folders in the Hành chính zone (0052). */
+export type DocumentAdminUploader = {
+  user_id: string;
+  granted_by: string | null;
+  granted_at: string;
 };
 
 export type ShareLink = {
@@ -901,8 +936,23 @@ export interface Database {
       >;
       documents: Table<
         DocumentRow,
-        Insert<DocumentRow, "id" | "created_at" | "mime_type">,
+        // project_id is filled from the folder by a trigger (0052).
+        Insert<DocumentRow, "id" | "created_at" | "mime_type" | "project_id">,
         Partial<DocumentRow>
+      >;
+      document_folders: Table<
+        DocumentFolder,
+        // zone / client / project / depth are inherited from the parent (trigger).
+        Insert<
+          DocumentFolder,
+          "id" | "created_at" | "updated_at" | "depth" | "client_id" | "project_id" | "parent_id" | "name" | "created_by"
+        >,
+        Partial<Pick<DocumentFolder, "name">>
+      >;
+      document_admin_uploaders: Table<
+        DocumentAdminUploader,
+        Insert<DocumentAdminUploader, "granted_at">,
+        Partial<DocumentAdminUploader>
       >;
       share_links: Table<
         ShareLink,
@@ -1336,6 +1386,14 @@ export interface Database {
       document_counts_by_client: {
         Args: Record<string, never>;
         Returns: { client_id: string; client_name: string; doc_count: number }[];
+      };
+      document_folder_stats: {
+        Args: Record<string, never>;
+        Returns: { folder_id: string; doc_count: number; byte_sum: number }[];
+      };
+      document_counts_by_partner_zone: {
+        Args: Record<string, never>;
+        Returns: { zone: DocumentZone; client_id: string; client_name: string; doc_count: number }[];
       };
       document_stats_by_project: {
         Args: { p_client_id: string };

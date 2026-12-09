@@ -10,6 +10,10 @@ export const DOC_TYPES: { value: DocType; label: string }[] = [
   { value: "handover_minutes", label: "Handover minutes" },
   { value: "correspondence", label: "Official correspondence" },
   { value: "meeting_minutes", label: "Meeting minutes" },
+  // 0052 (C2)
+  { value: "decision", label: "Decision" },
+  { value: "license", label: "License / certificate" },
+  { value: "other", label: "Other document" },
 ];
 
 export const DOC_TYPE_LABEL: Record<DocType, string> = Object.fromEntries(
