@@ -1,9 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
+import { streamDocument } from "@/lib/documents/serve";
 import { resolveFolderShareFile } from "@/lib/documents/folder-share";
-
-const STORAGE_BUCKET = "documents";
 
 /**
  * Public: streams one document from a shared client folder. No auth required,
@@ -27,13 +26,6 @@ export async function GET(
   const download = request.nextUrl.searchParams.get("dl") === "1";
   const admin = createAdminClient();
 
-  const { data: blob, error } = await admin.storage
-    .from(STORAGE_BUCKET)
-    .download(file.storagePath);
-  if (error || !blob) {
-    return new NextResponse("File unavailable", { status: 502 });
-  }
-
   if (download) {
     await logActivity(admin, {
       action: "folder_share.downloaded",
@@ -45,15 +37,10 @@ export async function GET(
     });
   }
 
-  const disposition = download ? "attachment" : "inline";
-  return new NextResponse(blob, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `${disposition}; filename="${encodeURIComponent(
-        file.canonicalName,
-      )}"`,
-      "Cache-Control": "private, no-store",
-    },
+  return streamDocument({
+    storagePath: file.storagePath,
+    canonicalName: file.canonicalName,
+    mimeType: file.mimeType,
+    download,
   });
 }

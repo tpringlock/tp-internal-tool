@@ -457,6 +457,10 @@ export const companyProfileSchema = z.object({
   dai_dien: hsttText(200),
   chuc_vu: hsttText(200),
   noi_lap: hsttText(100),
+  // Contact details for the share pages' footer (0051), not printed on the HSTT.
+  email: hsttText(200).pipe(z.union([z.literal(""), z.string().email("emailInvalid")])),
+  website: hsttText(200),
+  zalo: hsttText(100),
 });
 
 const monthOrEmpty = z

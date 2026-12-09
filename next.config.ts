@@ -4,10 +4,11 @@ import createNextIntlPlugin from "next-intl/plugin";
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
-      // Document upload posts the PDF through a server action. Must cover
-      // MAX_FILE_SIZE (25MB, lib/documents/constants.ts) plus multipart
-      // overhead; the framework default of 1MB rejects bigger bodies before
-      // the action's own size check can run.
+      // Academy PDFs are still posted through a server action (25MB,
+      // lib/academy/constants.ts) plus multipart overhead; the framework
+      // default of 1MB rejects bigger bodies before the action's own size
+      // check can run. Documents (C1) go straight to Storage instead. On
+      // Vercel a function body is capped at 4.5 MB whatever this says.
       bodySizeLimit: "26mb",
     },
   },

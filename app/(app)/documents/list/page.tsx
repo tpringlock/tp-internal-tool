@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileTypeIcon } from "@/components/file-type-icon";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { requireUser } from "@/lib/auth/dal";
@@ -17,6 +18,7 @@ const PAGE_SIZE = 25;
 interface DocRow {
   id: string;
   canonical_name: string;
+  mime_type: string;
   doc_type: DocType;
   created_at: string;
   file_size: number;
@@ -45,7 +47,7 @@ export default async function DocumentsListPage({
   let query = supabase
     .from("documents")
     .select(
-      `id, canonical_name, doc_type, created_at, file_size,
+      `id, canonical_name, doc_type, created_at, file_size, mime_type,
        projects ( id, name, clients ( name ) ),
        uploader:profiles!documents_uploaded_by_fkey ( full_name )`,
       { count: "exact" },
@@ -166,9 +168,10 @@ export default async function DocumentsListPage({
                     <td data-label={t("colName")} className="px-5 py-3">
                       <Link
                         href={`/documents/${d.id}`}
-                        className="font-medium text-slate-900 underline-offset-2 hover:underline"
+                        className="inline-flex items-start gap-2 font-medium text-slate-900 underline-offset-2 hover:underline"
                       >
-                        {d.canonical_name}
+                        <FileTypeIcon mimeType={d.mime_type} className="mt-0.5" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{d.canonical_name}</span>
                       </Link>
                       <div className="text-xs text-slate-500">
                         {formatBytes(d.file_size)}

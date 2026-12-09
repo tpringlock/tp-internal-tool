@@ -1,22 +1,27 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { uploadDocument } from "@/app/actions/documents";
+import { finishDocumentUpload, prepareDocumentUpload } from "@/app/actions/documents";
 import type { FormState } from "@/app/actions/auth";
 import type { DocType } from "@/lib/db/types";
 import { buildCanonicalName } from "@/lib/documents/naming";
+import { DOC_TYPES } from "@/lib/documents/constants";
 import {
-  DOC_TYPES,
-  MAX_FILE_SIZE,
-  ACCEPTED_MIME,
-} from "@/lib/documents/constants";
+  DOCUMENT_ACCEPT,
+  DOCUMENT_EXTENSIONS_LABEL,
+  checkDocumentFile,
+  fileTypeByName,
+} from "@/lib/documents/file-types";
+import { createClient } from "@/lib/supabase/client";
+import { classifyStorageError } from "@/lib/errors/user-error";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 import { useFormStateToast } from "@/components/ui/toast";
-import { useFormAction } from "@/components/ui/use-form-action";
+import { useActionFailureMessage } from "@/components/ui/use-form-action";
 
 export interface UploadProject {
   id: string;
@@ -26,6 +31,7 @@ export interface UploadProject {
 }
 
 const NEW_PROJECT = "__new__";
+const STORAGE_BUCKET = "documents";
 
 export function UploadForm({
   projects,
@@ -41,10 +47,11 @@ export function UploadForm({
 }) {
   const t = useTranslations("Documents");
   const dt = useTranslations("DocTypes");
-  const [state, formProps, pending] = useFormAction<FormState>(
-    uploadDocument,
-    {},
-  );
+  const router = useRouter();
+  const failureMessage = useActionFailureMessage();
+  const [state, setState] = useState<FormState>({});
+  const [pending, setPending] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
   useFormStateToast(state);
 
   const clients = useMemo(() => {
@@ -69,8 +76,8 @@ export function UploadForm({
   );
   const [docType, setDocType] = useState<DocType | "">("");
   const [newProjectName, setNewProjectName] = useState("");
-  // Checked on selection so oversized/non-PDF files are rejected before the
-  // form ever posts (a too-large body would otherwise die in the framework).
+  // Checked on selection (extension and size); the server checks the bytes
+  // again once the file is in Storage.
   const [fileError, setFileError] = useState<string | null>(null);
 
   const clientProjects = projects.filter((p) => p.clientId === clientId);
@@ -90,11 +97,69 @@ export function UploadForm({
           docType,
           date: new Date(),
           disambiguator: "xxxx",
+          extension: file ? fileTypeByName(file.name)?.ext : undefined,
         })
       : null;
 
+  /**
+   * C1: prepare (checks, signed URL) -> the browser sends the file straight
+   * to Storage -> finish (bytes checked, document recorded) -> open it.
+   */
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pending) return;
+    const fd = new FormData(e.currentTarget);
+    fd.delete("file");
+    fd.set("file_name", file?.name ?? "");
+    fd.set("file_size", String(file?.size ?? 0));
+    setState({});
+    setPending(true);
+    let done = false;
+    try {
+      const prepared = await prepareDocumentUpload({}, fd);
+      const ticket = prepared.ticket;
+      if (!ticket || !file) {
+        setState(prepared);
+        return;
+      }
+      if (ticket.projectId !== projectId) {
+        // A new project was created: keep it selected if the upload fails.
+        setProjectId(ticket.projectId);
+        router.refresh();
+      }
+      const { error: uploadError } = await createClient()
+        .storage.from(STORAGE_BUCKET)
+        .uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: ticket.contentType });
+      if (uploadError) {
+        console.error("[document-upload]", uploadError);
+        const tooLarge =
+          classifyStorageError(uploadError) === "too_large" || /exceed|too large|413|payload/i.test(uploadError.message);
+        setState({ fieldErrors: { file: [tooLarge ? t("errFileSize") : t("errUploadFailed")] } });
+        return;
+      }
+      const finished = await finishDocumentUpload({
+        projectId: ticket.projectId,
+        fileId: ticket.fileId,
+        extension: ticket.extension,
+        docType,
+        signed: fd.get("signed") === "on",
+      });
+      if (!finished.id) {
+        setState(finished);
+        return;
+      }
+      done = true;
+      router.push(`/documents/${finished.id}`);
+    } catch (error) {
+      setState({ error: failureMessage(error) });
+    } finally {
+      // Stay busy while navigating to the new document.
+      if (!done) setPending(false);
+    }
+  }
+
   return (
-    <form {...formProps} className="space-y-5">
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
       {state.error && <Alert tone="error">{state.error}</Alert>}
 
       <Field
@@ -185,22 +250,24 @@ export function UploadForm({
       </Field>
 
       <Field
-        label={t("pdfFile")}
+        label={t("fileLabel")}
         htmlFor="file"
         error={fileError ?? state.fieldErrors?.file?.[0]}
-        hint={t("pdfHint")}
+        hint={t("fileHint", { types: DOCUMENT_EXTENSIONS_LABEL })}
       >
         <Input
           id="file"
           name="file"
           type="file"
-          accept="application/pdf"
+          accept={DOCUMENT_ACCEPT}
           onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (!file) setFileError(null);
-            else if (file.type !== ACCEPTED_MIME) setFileError(t("errFilePdf"));
-            else if (file.size > MAX_FILE_SIZE) setFileError(t("errFileSize"));
-            else setFileError(null);
+            const picked = e.target.files?.[0] ?? null;
+            setFile(picked);
+            const check = picked ? checkDocumentFile(picked.name, picked.size) : null;
+            if (!check || check.ok) setFileError(null);
+            else if (check.reason === "type") setFileError(t("errFileType", { types: DOCUMENT_EXTENSIONS_LABEL }));
+            else if (check.reason === "size") setFileError(t("errFileSize"));
+            else setFileError(t("errFileChoose"));
           }}
         />
       </Field>
@@ -220,11 +287,7 @@ export function UploadForm({
           aria-describedby={state.fieldErrors?.signed ? "signed-error" : undefined}
           className="mt-0.5 h-4 w-4 rounded border-slate-300"
         />
-        <span>
-          {t.rich("signedConfirm", {
-            b: (chunks) => <strong>{chunks}</strong>,
-          })}
-        </span>
+        <span>{t("officialConfirm")}</span>
       </label>
       {state.fieldErrors?.signed?.[0] && (
         <p id="signed-error" className="text-xs text-red-600">

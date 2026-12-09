@@ -39,18 +39,26 @@ export interface CanonicalNameInput {
   date: Date;
   /** Short unique suffix so same-day, same-type uploads stay distinct. */
   disambiguator: string;
+  /** Extension of the uploaded file, lower case without the dot (C1); default "pdf". */
+  extension?: string;
 }
 
-/** Build the canonical display/download name: Client_Type_Project_YYYYMMDD_id.pdf */
+/** Only an accepted extension shape ends up in a name or a storage key. */
+function safeExtension(ext: string | undefined): string {
+  const e = (ext ?? "pdf").toLowerCase();
+  return /^[a-z0-9]{1,8}$/.test(e) ? e : "pdf";
+}
+
+/** Build the canonical display/download name: Client_Type_Project_YYYYMMDD_id.<ext> */
 export function buildCanonicalName(input: CanonicalNameInput): string {
   const client = sanitizeSegment(input.clientName);
   const project = sanitizeSegment(input.projectName);
   const type = DOC_TYPE_FILENAME_LABEL[input.docType];
   const stamp = formatDate(input.date);
-  return `${client}_${type}_${project}_${stamp}_${input.disambiguator}.pdf`;
+  return `${client}_${type}_${project}_${stamp}_${input.disambiguator}.${safeExtension(input.extension)}`;
 }
 
-/** Storage object key: namespaced under the project with a stable file id. */
-export function buildStoragePath(projectId: string, fileId: string): string {
-  return `${projectId}/${fileId}.pdf`;
+/** Storage object key: namespaced under the project with a stable file id and the file's extension. */
+export function buildStoragePath(projectId: string, fileId: string, extension?: string): string {
+  return `${projectId}/${fileId}.${safeExtension(extension)}`;
 }

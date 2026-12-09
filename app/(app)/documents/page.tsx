@@ -10,6 +10,7 @@ import type { DocType } from "@/lib/db/types";
 interface RecentRow {
   id: string;
   canonical_name: string;
+  mime_type: string;
   doc_type: DocType;
   file_size: number;
   created_at: string;
@@ -30,7 +31,7 @@ export default async function DocumentsPage() {
   const { data } = await supabase
     .from("documents")
     .select(
-      `id, canonical_name, doc_type, file_size, created_at,
+      `id, canonical_name, doc_type, file_size, created_at, mime_type,
        projects ( name, clients ( name ) )`,
     )
     .order("created_at", { ascending: false })
@@ -40,6 +41,7 @@ export default async function DocumentsPage() {
     (d) => ({
       id: d.id,
       canonical_name: d.canonical_name,
+      mime_type: d.mime_type,
       doc_type: d.doc_type,
       file_size: d.file_size,
       created_at: d.created_at,

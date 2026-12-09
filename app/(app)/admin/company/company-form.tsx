@@ -22,6 +22,10 @@ const FIELDS: PartyField[] = [
   { name: "dai_dien" },
   { name: "chuc_vu" },
   { name: "noi_lap" },
+  // Share pages' footer (C1, 0051); not printed on the HSTT.
+  { name: "email", hint: "contactFooter" },
+  { name: "website", hint: "contactFooter" },
+  { name: "zalo", hint: "contactFooter" },
 ];
 
 /** Bên B (company_profile): printed on every HSTT. Admin only. */
