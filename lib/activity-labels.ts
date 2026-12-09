@@ -16,6 +16,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "partner.imported": "Imported the partner catalogue",
   "project.created": "Created a project",
   "project.updated": "Updated a project",
+  "project.imported": "Imported construction sites",
   "project.member_added": "Added a project member",
   "project.member_removed": "Removed a project member",
   "document.uploaded": "Uploaded a document",

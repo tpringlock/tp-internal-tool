@@ -58,15 +58,30 @@ function headerMatcher(columns: readonly PartnerColumn[]) {
   return (text: string) => byText.get(cleanText(text).toLowerCase());
 }
 
-export function sheetColumns(sheet: PartnerSheetName): readonly PartnerColumn[] {
+export function sheetColumns(sheet: string): readonly PartnerColumn[] {
   return PARTNER_SHEETS.find((s) => s.name === sheet)!.columns;
 }
 
-export async function readPartnerSheet(
+/** Raw rows of one template sheet, keyed by whatever `fieldOf` maps a column key to. */
+export interface TemplateSheetData<F extends string> {
+  fields: F[];
+  unknownHeaders: string[];
+  rows: { row: number; values: Partial<Record<F, string>> }[];
+  errors: string[];
+}
+
+/**
+ * Read one sheet of the partner catalogue file: headers matched by template
+ * text or column key, every cell as trimmed text, empty rows skipped. Shared
+ * by the partner sheets (B2/B3) and the construction-site sheet (B4).
+ */
+export async function readTemplateSheet<F extends string>(
   data: ArrayBuffer | Buffer | Uint8Array,
-  sheet: PartnerSheetName,
-): Promise<PartnerSheetData> {
-  const out: PartnerSheetData = { sheet, fields: [], unknownHeaders: [], rows: [], errors: [] };
+  sheet: string,
+  columns: readonly PartnerColumn[],
+  fieldOf: (key: string) => F | undefined,
+): Promise<TemplateSheetData<F>> {
+  const out: TemplateSheetData<F> = { fields: [], unknownHeaders: [], rows: [], errors: [] };
   const wb = new ExcelJS.Workbook();
   try {
     const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
@@ -81,15 +96,14 @@ export async function readPartnerSheet(
     return out;
   }
 
-  const columns = sheetColumns(sheet);
   const match = headerMatcher(columns);
-  const colOf = new Map<PartnerField, number>();
+  const colOf = new Map<F, number>();
   const header = ws.getRow(1);
   for (let c = 1; c <= Math.max(ws.columnCount, header.cellCount); c++) {
     const text = cleanText(cellText(header.getCell(c).value));
     if (!text) continue;
     const col = match(text);
-    const field = col ? TEMPLATE_TO_FIELD[col.key] : undefined;
+    const field = col ? fieldOf(col.key) : undefined;
     if (!col || !field) {
       out.unknownHeaders.push(text);
     } else if (colOf.has(field)) {
@@ -99,14 +113,14 @@ export async function readPartnerSheet(
     }
   }
   for (const c of columns) {
-    const field = TEMPLATE_TO_FIELD[c.key];
+    const field = fieldOf(c.key);
     if (c.required && field && !colOf.has(field)) out.errors.push(`Thiếu cột bắt buộc "${c.header}".`);
   }
   out.fields = [...colOf.keys()].sort((a, b) => colOf.get(a)! - colOf.get(b)!);
 
   for (let r = 2; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
-    const values: PartnerSheetRow["values"] = {};
+    const values: Partial<Record<F, string>> = {};
     let empty = true;
     for (const [field, c] of colOf) {
       const text = cleanText(cellText(row.getCell(c).value));
@@ -122,4 +136,12 @@ export async function readPartnerSheet(
   }
   if (out.rows.length === 0 && out.errors.length === 0) out.errors.push(`Sheet ${sheet} chưa có dòng dữ liệu nào.`);
   return out;
+}
+
+export async function readPartnerSheet(
+  data: ArrayBuffer | Buffer | Uint8Array,
+  sheet: PartnerSheetName,
+): Promise<PartnerSheetData> {
+  const read = await readTemplateSheet<PartnerField>(data, sheet, sheetColumns(sheet), (k) => TEMPLATE_TO_FIELD[k]);
+  return { sheet, ...read };
 }

@@ -125,6 +125,11 @@ export const projectSchema = z.object({
   status: z.enum(["active", "archived"]),
 });
 
+/** A construction site edited from the partner page (B4): a project plus its address. */
+export const siteSchema = projectSchema.extend({
+  address: optionalText(500),
+});
+
 export const memberSchema = z.object({
   project_id: z.string().uuid(),
   user_id: z.string().uuid("chooseUser"),
@@ -219,6 +224,11 @@ export const billingContractSchema = z.object({
   count_delivery_day: z.boolean().default(true),
   count_return_day: z.boolean().default(false),
   active: z.boolean(),
+  // B4: construction site; "" = none, absent = keep.
+  project_id: z
+    .union([z.string().uuid("chooseProject"), z.literal("")])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
 });
 
 /** Highest daily unit price accepted (VND); keeps qty x days x price a safe integer. */

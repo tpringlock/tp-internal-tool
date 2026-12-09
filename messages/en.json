@@ -556,7 +556,8 @@
     "codeRequired": "Enter a code",
     "partnerCodeMax": "Code is at most 50 characters",
     "partnerCodeFormat": "Letters, digits and _ - . / only (no spaces)",
-    "partnerRoleRequired": "Choose at least one role: customer or supplier"
+    "partnerRoleRequired": "Choose at least one role: customer or supplier",
+    "chooseProject": "Choose a site"
   },
   "Academy": {
     "title": "TP Academy",
@@ -1106,7 +1107,12 @@
     "dayRuleSummary": "Day rule: {delivery, select, yes {delivery day billed} other {delivery day not billed}}, {ret, select, yes {return day billed} other {return day not billed}}.",
     "voucherDateShort": "Voucher {date}",
     "voucherDateShortTitle": "Date on the voucher. The contract's day rule moves it to the next day.",
-    "errVoucherDateOnVoucher": "A voucher can't be set back to its own date when the contract doesn't bill the delivery day or bills the return day. Pick another date, or change the contract's day rule."
+    "errVoucherDateOnVoucher": "A voucher can't be set back to its own date when the contract doesn't bill the delivery day or bills the return day. Pick another date, or change the contract's day rule.",
+    "site": "Construction site",
+    "siteHint": "The partner's site this contract belongs to. Add sites on the Partners page.",
+    "noSite": "No site linked",
+    "noSiteMatch": "No matching site.",
+    "siteLabel": "Site:"
   },
   "BillingFiles": {
     "title": "MISA source files by month",
@@ -1913,7 +1919,7 @@
     "errNotFound": "Partner not found or you may not edit it.",
     "errSaveFailed": "Could not save the partner.",
     "importTitle": "Import partners from Excel",
-    "importSubtitle": "Reads sheet KHACH_HANG or NHA_CUNG_CAP of the template, one sheet per import. A missing column keeps the stored value, an empty cell clears it. Every row is previewed before saving.",
+    "importSubtitle": "Reads sheet KHACH_HANG, NHA_CUNG_CAP or CONG_TRINH of the template, one sheet per import. A missing column keeps the stored value, an empty cell clears it. Every row is previewed before saving.",
     "chooseFile": "Choose an Excel file (.xlsx)",
     "chooseFileHint": "The partner template, or an edited catalogue export",
     "errChooseFile": "Choose an Excel file.",
@@ -1953,6 +1959,29 @@
     "sheetCustomersHint": "Turns on the customer role for every row.",
     "sheetSuppliers": "Suppliers (NHA_CUNG_CAP)",
     "sheetSuppliersHint": "Turns on the supplier role and records the relations with TP. Same code as a customer = the same partner.",
-    "relationFilter": "Relation with TP"
+    "relationFilter": "Relation with TP",
+    "sheetSites": "Construction sites",
+    "sheetSitesHint": "Adds and updates sites by site code and links billing contracts by MISA warehouse code. Contract columns are only compared, never written.",
+    "countLinked": "Contracts linked",
+    "importedSiteCounts": "Added {inserted}, updated {updated}, linked {linked} contracts, unchanged {unchanged}.",
+    "confirmSiteImport": "Save: add {inserted}, update {updated}, link {linked} contracts",
+    "sitePartner": "Partner: {partner}",
+    "siteLink": "Link contract {contract}",
+    "siteLinkedAlready": "Contract {contract} already linked",
+    "errSiteLinkFailed": "The sites were saved but these contracts could not be linked: {contracts}. They may have just been linked to another site; check them on the Contracts page.",
+    "errSiteCodeInUse": "This site code is already in use.",
+    "errSiteNotFound": "Site not found, or you cannot edit it.",
+    "siteSaved": "Site saved.",
+    "siteCreated": "Site {name} added.",
+    "addSite": "Add site",
+    "editSite": "Edit",
+    "siteName": "Site name",
+    "siteCode": "Site code",
+    "siteCodeHint": "2–20 characters: letters without accents, digits, _ and -. Upper-cased.",
+    "siteAddress": "Site address",
+    "siteStatus": "Status",
+    "siteActive": "Renting",
+    "siteArchived": "Finished",
+    "siteContracts": "Billing contracts"
   }
 }

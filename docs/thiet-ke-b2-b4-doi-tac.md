@@ -99,7 +99,17 @@ Server: guard mới `requirePartnerEditor()` (admin, manager, kế toán) cho m�
 
 Sheet NHA_CUNG_CAP (B3) dùng chung không gian mã: mã có ở cả 2 sheet = 1 đối tác bật cả 2 vai trò. Nhập sheet khách hàng thì không bao giờ tắt vai trò NCC và ngược lại.
 
-Sheet CONG_TRINH (B4): tạo/cập nhật `projects` theo Mã công trình; nếu có Mã kho MISA trùng hợp đồng đang có thì gắn `project_id`. **Không tự tạo hợp đồng bill từ file** (hợp đồng cần bảng giá, vẫn tạo ở màn Hợp đồng). Các cột hợp đồng trong sheet (số HĐ, ngày ký, ngày đầu kỳ, tính ngày giao/trả) chỉ để đối chiếu: khác với hợp đồng thì hiện cảnh báo, không ghi đè. (Phần này em sẽ chốt lại khi làm B4.)
+Sheet CONG_TRINH (B4, chốt 09/12/2026, không cần migration mới):
+
+- **Ghép công trình** theo Mã công trình (không phân biệt hoa thường; mã lưu chữ hoa, 2–20 ký tự như form dự án) → Cập nhật, không có thì Thêm mới.
+- **Mã KH** phải là đối tác đã có trong danh mục (nhập sheet KHACH_HANG trước). Công trình đang thuộc đối tác khác → **Lỗi**: nhập Excel không chuyển công trình sang đối tác khác.
+- Tên, địa chỉ: cột vắng = giữ, ô trống = xóa (địa chỉ). Trạng thái để trống = giữ (công trình mới là "Đang thuê"). Cột Ghi chú chưa lưu (công trình chưa có ô ghi chú): cảnh báo.
+- **Mã kho MISA** trùng kho của hợp đồng thật (không tính hợp đồng giả định) → gắn hợp đồng vào công trình, **chỉ khi hợp đồng chưa gắn công trình nào**. Hợp đồng đang gắn công trình khác: cảnh báo, không đổi (đổi ở form hợp đồng). Không có hợp đồng dùng kho đó: cảnh báo. Không bao giờ tạo, chuyển hay gỡ hợp đồng từ file. Hai dòng cùng kho: lỗi.
+- **Không tự tạo hợp đồng bill từ file** (hợp đồng cần bảng giá, vẫn tạo ở màn Hợp đồng). Các cột hợp đồng (số HĐ, ngày ký = ngày ký trên tab HSTT, ngày bắt đầu thuê, ngày đầu kỳ, tính ngày giao/trả) chỉ để đối chiếu: khác thì cảnh báo, không ghi đè.
+- Chỉ admin và kế toán (sửa được hợp đồng) mới gắn hợp đồng; manager nhập sheet này thì chỉ lưu công trình, kèm cảnh báo.
+- **Ghi:** mọi công trình mới/đổi trong **1 lệnh upsert** (lỗi thì không lưu dòng nào); sau đó gắn từng hợp đồng (`update … where project_id is null`). Hợp đồng nào không gắn được (vừa có người gắn công trình khác) thì báo tên, công trình vẫn đã lưu. Nhật ký `project.imported`.
+- **Xuất danh mục** điền sheet CONG_TRINH (mỗi công trình 1 dòng, kèm hợp đồng đầu tiên theo mã), file không sửa nhập lại = không đổi.
+- Gắn hợp đồng làm đổi `updated_at` của hợp đồng, nên `contracts_md5` của `check-real-contracts.sql` đổi khi anh gắn hợp đồng thật (giá không đổi; chạy `billing-verify-recalc` để chắc).
 
 ## 7. Giao diện
 

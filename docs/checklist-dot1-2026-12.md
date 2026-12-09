@@ -136,7 +136,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 - [x] Trang danh mục đối tác `/partners`: vai trò khách hàng / nhà cung cấp, quan hệ, dự án, hợp đồng dùng làm Bên A.
 - [x] Bên A trên HSTT lấy từ danh mục đối tác (`billing_contract_hstt.client_id`).
 - [x] B3: nhập sheet NHA_CUNG_CAP (chọn sheet khi nhập, cùng mã = cùng đối tác), lọc và hiện quan hệ với TP ở danh sách. Thanh bên Tài liệu tạm chỉ liệt kê khách hàng (NCC đã có tài liệu vẫn hiện) cho tới C2.
-- [ ] B4: gắn hợp đồng bill với công trình, nhập sheet CONG_TRINH.
+- [x] B4: gắn hợp đồng bill với công trình (ô Công trình ở form hợp đồng, nhập sheet CONG_TRINH theo Mã kho MISA), công trình trên trang đối tác (thêm, sửa, địa chỉ, hợp đồng của từng công trình), xuất sheet CONG_TRINH.
 - [x] Test: nhập Excel, ghép dữ liệu, xuất/nhập lại, quyền (`lib/partners/*.test.ts`, `lib/auth/partner-guards.test.ts`).
 - [ ] Chạy 0050 trên DB dev, `check-partners-migration.sql`, thử bằng tài khoản manager / kế toán / Chỉ xem / employee, tải lại HSTT Việt Panel so với bản trước.
 
