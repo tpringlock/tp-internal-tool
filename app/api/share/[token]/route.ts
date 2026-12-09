@@ -1,12 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
+import { streamDocument } from "@/lib/documents/serve";
 import { resolveShareToken } from "@/lib/documents/share";
 
-const STORAGE_BUCKET = "documents";
-
 /**
- * Public: streams a shared document's PDF for a valid token. No auth required,
+ * Public: streams a shared document for a valid token. No auth required,
  * but the token must exist and be unexpired/unrevoked. `?dl=1` downloads and is
  * logged as an anonymous open; inline loads (the viewer preview) are not logged
  * here, since the viewer page already records the open.
@@ -26,13 +25,6 @@ export async function GET(
   const download = request.nextUrl.searchParams.get("dl") === "1";
   const admin = createAdminClient();
 
-  const { data: blob, error } = await admin.storage
-    .from(STORAGE_BUCKET)
-    .download(share.storagePath);
-  if (error || !blob) {
-    return new NextResponse("File unavailable", { status: 502 });
-  }
-
   if (download) {
     await logActivity(admin, {
       action: "share.downloaded",
@@ -44,15 +36,10 @@ export async function GET(
     });
   }
 
-  const disposition = download ? "attachment" : "inline";
-  return new NextResponse(blob, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `${disposition}; filename="${encodeURIComponent(
-        share.canonicalName,
-      )}"`,
-      "Cache-Control": "private, no-store",
-    },
+  return streamDocument({
+    storagePath: share.storagePath,
+    canonicalName: share.canonicalName,
+    mimeType: share.mimeType,
+    download,
   });
 }

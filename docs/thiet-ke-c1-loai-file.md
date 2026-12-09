@@ -1,6 +1,6 @@
 # Thiết kế C1: tải lên nhiều loại file
 
-Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C1. Migration nháp: `supabase/drafts/0051_document_file_types.sql` (+ `0051_document_file_types.revert.sql`), chưa nằm trong `supabase/migrations/`.
+Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C1. Đã duyệt 09/12/2026. Migration `supabase/migrations/0051_document_file_types.sql`, quay lại: `supabase/revert/0051_document_file_types.revert.sql`.
 
 ## 1. Hiện trạng (đọc production, 09/12/2026)
 
@@ -40,7 +40,7 @@ Giống cách tải video Academy đang chạy (`createSignedUploadUrl` + `uploa
 2. Trình duyệt tải file thẳng lên bucket `documents` (không đi qua Vercel). Bucket tự chặn file > 50 MB và MIME ngoài danh sách (migration 0051).
 3. **`finishDocumentUpload`** (server action, `requireUser`): kiểm tra lại quyền với dự án, đọc 64 byte đầu của file đã lên Storage để so phần đầu file, lấy dung lượng thật, rồi mới ghi dòng `documents` (RLS). Sai thì **xóa file vừa tải** và báo lỗi.
 
-File bị bỏ dở giữa bước 2 và 3 (đóng tab) nằm lại trong Storage không có dòng `documents`. Em thêm script chỉ đọc liệt kê các file này; dọn thì làm sau khi anh xem.
+File bị bỏ dở giữa bước 2 và 3 (đóng tab) nằm lại trong Storage không có dòng `documents`. Liệt kê (chỉ đọc): `npx supabase db query --remote --read-only -f supabase/revert/list-orphan-documents.sql`; dọn thì làm sau khi anh xem.
 
 ## 4. Xem và tải
 
@@ -62,7 +62,7 @@ File bị bỏ dở giữa bước 2 và 3 (đóng tab) nằm lại trong Storag
 
 Thêm `email`, `website`, `zalo` (chữ, mặc định rỗng) vào `company_profile`, sửa ở `/admin/company`. Dùng cho chân trang share ở C4/C6, **không** in lên HSTT (HSTT không đổi).
 
-## 8. Migration 0051 (nháp, cần duyệt)
+## 8. Migration 0051 (đã duyệt 09/12/2026)
 
 1. Đổi check `documents_mime_type_check` sang danh sách 11 MIME ở mục 2.
 2. Bucket `documents`: `file_size_limit` = 50 MiB, `allowed_mime_types` = cùng danh sách.

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { Download, FileText, FolderOpen } from "lucide-react";
+import { Download, FolderOpen } from "lucide-react";
+import { FileTypeIcon } from "@/components/file-type-icon";
 import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
@@ -83,7 +84,7 @@ export default async function FolderSharePage({
                     key={doc.id}
                     className="flex items-center gap-3 px-5 py-3"
                   >
-                    <FileText className="h-5 w-5 shrink-0 text-slate-400" />
+                    <FileTypeIcon mimeType={doc.mimeType} className="h-5 w-5" />
                     <div className="min-w-0 flex-1">
                       <a
                         href={`/api/share/folder/${token}?doc=${doc.id}`}

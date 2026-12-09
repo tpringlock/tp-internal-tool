@@ -5,13 +5,14 @@ export interface ResolvedShare {
   documentId: string;
   storagePath: string;
   canonicalName: string;
+  mimeType: string;
 }
 
 interface ShareRow {
   document_id: string;
   revoked_at: string | null;
   expires_at: string;
-  documents: { storage_path: string; canonical_name: string } | null;
+  documents: { storage_path: string; canonical_name: string; mime_type: string } | null;
 }
 
 /**
@@ -28,7 +29,7 @@ export async function resolveShareToken(
   const { data } = await admin
     .from("share_links")
     .select(
-      "document_id, revoked_at, expires_at, documents ( storage_path, canonical_name )",
+      "document_id, revoked_at, expires_at, documents ( storage_path, canonical_name, mime_type )",
     )
     .eq("token", token)
     .single<ShareRow>();
@@ -42,5 +43,6 @@ export async function resolveShareToken(
     documentId: data.document_id,
     storagePath: data.documents.storage_path,
     canonicalName: data.documents.canonical_name,
+    mimeType: data.documents.mime_type,
   };
 }

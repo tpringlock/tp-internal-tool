@@ -268,24 +268,26 @@
     "chooseClientFirst": "Chọn khách hàng trước",
     "documentType": "Loại tài liệu",
     "selectType": "Chọn loại…",
-    "pdfFile": "Tệp PDF",
-    "pdfHint": "Chỉ PDF, tối đa 25 MB.",
     "willBeSavedAs": "Sẽ được lưu với tên",
-    "signedConfirm": "Tôi xác nhận tài liệu này đã <b>được ký</b>. Không được tải lên tài liệu chưa ký.",
     "uploading": "Đang tải lên…",
     "errProject": "Hãy chọn một dự án",
     "errDocType": "Hãy chọn loại tài liệu",
-    "errSigned": "Bạn phải xác nhận tài liệu đã được ký",
-    "errFileChoose": "Hãy chọn tệp PDF để tải lên",
-    "errFilePdf": "Chỉ cho phép tệp PDF",
-    "errFileSize": "Tệp lớn hơn 25 MB",
+    "errSigned": "Bạn phải xác nhận đây là tài liệu chính thức",
+    "errFileChoose": "Hãy chọn tệp để tải lên",
+    "errFileSize": "Tệp lớn hơn 50 MB",
     "errNoProjectAccess": "Bạn không có quyền truy cập dự án đó.",
     "errUploadFailed": "Tải lên thất bại. Vui lòng thử lại; nếu vẫn lỗi, hãy báo quản trị viên.",
     "errSaveFailed": "Không thể lưu tài liệu. Vui lòng thử lại.",
     "createNewProject": "+ Tạo dự án mới…",
     "newProjectName": "Tên dự án mới",
     "newProjectHint": "Dự án sẽ được tạo cho khách hàng này khi tải lên. Mã dự án tự sinh từ tên.",
-    "errProjectName": "Hãy nhập tên dự án (tối đa 120 ký tự)"
+    "errProjectName": "Hãy nhập tên dự án (tối đa 120 ký tự)",
+    "fileLabel": "Tệp",
+    "fileHint": "Nhận {types}. Tối đa 50 MB.",
+    "errFileType": "Chỉ nhận tệp {types}",
+    "errFileContent": "Nội dung tệp không đúng với đuôi tệp (có thể tệp đã bị đổi tên). Hãy mở và lưu lại tệp gốc rồi thử lại.",
+    "officialConfirm": "Tôi xác nhận đây là tài liệu chính thức (bản đã ký nếu là văn bản cần ký)",
+    "noPreview": "Không xem trước được loại tệp này. Tải về để mở."
   },
   "Shares": {
     "title": "Chia sẻ với khách hàng",
@@ -317,7 +319,8 @@
     "filesCount": "{count, plural, other {# tệp}}",
     "emptyFolder": "Thư mục này chưa có tệp nào.",
     "unavailableTitle": "Liên kết không khả dụng",
-    "unavailableBody": "Liên kết chia sẻ này không hợp lệ, đã bị thu hồi hoặc đã hết hạn. Vui lòng hỏi người liên hệ của bạn để nhận liên kết mới."
+    "unavailableBody": "Liên kết chia sẻ này không hợp lệ, đã bị thu hồi hoặc đã hết hạn. Vui lòng hỏi người liên hệ của bạn để nhận liên kết mới.",
+    "noPreview": "Không xem trước được loại tệp này. Tải về để mở."
   },
   "Activity": {
     "auth_login": "Đã đăng nhập",
@@ -1331,14 +1334,18 @@
       "dai_dien": "Người đại diện",
       "chuc_vu": "Chức vụ",
       "noi_lap": "Nơi lập",
-      "note": "Ghi chú"
+      "note": "Ghi chú",
+      "email": "Email",
+      "website": "Website",
+      "zalo": "Zalo"
     },
     "hints": {
       "twoLines": "Xuống dòng bằng Enter, như tiêu đề giấy đề nghị thanh toán.",
       "inSentence": "Dùng trong câu “Căn cứ hợp đồng…” và lời chào.",
       "shortAddress": "In ở mục “Địa chỉ” của giấy đề nghị thanh toán.",
       "bank": "In sau chữ “Tại ”.",
-      "shortName": "Dùng trong tên file: HSTT T08.2026 - Việt Panel - TP.xlsx"
+      "shortName": "Dùng trong tên file: HSTT T08.2026 - Việt Panel - TP.xlsx",
+      "contactFooter": "Hiện ở chân trang chia sẻ tài liệu, không in lên HSTT."
     },
     "customersTitle": "Khách hàng (Bên A)",
     "customersSubtitle": "Bên thuê in trên hồ sơ thanh toán. Một khách hàng có thể có nhiều hợp đồng.",

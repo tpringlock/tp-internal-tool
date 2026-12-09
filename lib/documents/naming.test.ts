@@ -52,6 +52,22 @@ describe("buildCanonicalName", () => {
     ).toBe("AcmeCorp_Hợp đồng_Tower A_20260806_ab12.pdf");
   });
 
+  it("keeps the uploaded file's extension (C1)", () => {
+    expect(
+      buildCanonicalName({
+        clientName: "Acme",
+        projectName: "P1",
+        docType: "handover_minutes",
+        date,
+        disambiguator: "ab12",
+        extension: "xlsx",
+      }),
+    ).toBe("Acme_Biên bản bàn giao_P1_20260806_ab12.xlsx");
+    expect(
+      buildCanonicalName({ clientName: "A", projectName: "P", docType: "contract", date, disambiguator: "x", extension: "../x" }),
+    ).toBe("A_Hợp đồng_P_20260806_x.pdf");
+  });
+
   it("trims and collapses internal whitespace", () => {
     expect(
       buildCanonicalName({
@@ -70,5 +86,6 @@ describe("buildStoragePath", () => {
     expect(buildStoragePath("proj-123", "file-abc")).toBe(
       "proj-123/file-abc.pdf",
     );
+    expect(buildStoragePath("proj-123", "file-abc", "heic")).toBe("proj-123/file-abc.heic");
   });
 });

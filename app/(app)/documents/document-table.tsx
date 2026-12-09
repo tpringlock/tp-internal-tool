@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Download, FileText } from "lucide-react";
+import { Download } from "lucide-react";
+import { FileTypeIcon } from "@/components/file-type-icon";
 import { getTranslations } from "next-intl/server";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatDate } from "@/lib/format";
@@ -12,6 +13,8 @@ export interface DocumentTableRow {
   doc_type: DocType;
   file_size: number;
   created_at: string;
+  /** File type (C1); the icon follows it. */
+  mime_type?: string;
   /** Shown under the name when the table spans several projects/customers. */
   context?: string | null;
 }
@@ -70,7 +73,7 @@ export async function DocumentTable({
             <td data-label={t("colFile")} className="px-5 py-3.5">
               <div className="flex items-center gap-3">
                 <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 sm:flex">
-                  <FileText className="h-[18px] w-[18px]" aria-hidden />
+                  <FileTypeIcon mimeType={d.mime_type} className="h-[18px] w-[18px]" />
                 </span>
                 <div className="min-w-0">
                   <Link

@@ -268,24 +268,26 @@
     "chooseClientFirst": "Choose a client first",
     "documentType": "Document type",
     "selectType": "Select a type…",
-    "pdfFile": "PDF file",
-    "pdfHint": "PDF only, up to 25 MB.",
     "willBeSavedAs": "Will be saved as",
-    "signedConfirm": "I confirm this document is <b>signed</b>. Unsigned documents must not be uploaded.",
     "uploading": "Uploading…",
     "errProject": "Choose a project",
     "errDocType": "Choose a document type",
-    "errSigned": "You must confirm the document is signed",
-    "errFileChoose": "Choose a PDF to upload",
-    "errFilePdf": "Only PDF files are allowed",
-    "errFileSize": "File is larger than 25 MB",
+    "errSigned": "You must confirm this is an official document",
+    "errFileChoose": "Choose a file to upload",
+    "errFileSize": "The file is larger than 50 MB",
     "errNoProjectAccess": "You don't have access to that project.",
     "errUploadFailed": "Upload failed. Please try again; if it keeps failing, tell an administrator.",
     "errSaveFailed": "Could not save the document. Please try again.",
     "createNewProject": "+ Create a new project…",
     "newProjectName": "New project name",
     "newProjectHint": "The project is created for this client on upload. Its code is derived from the name.",
-    "errProjectName": "Enter a project name (max 120 characters)"
+    "errProjectName": "Enter a project name (max 120 characters)",
+    "fileLabel": "File",
+    "fileHint": "Accepted: {types}. Up to 50 MB.",
+    "errFileType": "Only {types} files are accepted",
+    "errFileContent": "The file's content does not match its extension (it may have been renamed). Open and save the original file, then try again.",
+    "officialConfirm": "I confirm this is an official document (the signed copy if it needs signing)",
+    "noPreview": "This file type cannot be previewed. Download it to open it."
   },
   "Shares": {
     "title": "Share with a client",
@@ -317,7 +319,8 @@
     "filesCount": "{count, plural, one {# file} other {# files}}",
     "emptyFolder": "This folder has no files yet.",
     "unavailableTitle": "Link unavailable",
-    "unavailableBody": "This share link is invalid, has been revoked, or has expired. Please ask your contact for a new link."
+    "unavailableBody": "This share link is invalid, has been revoked, or has expired. Please ask your contact for a new link.",
+    "noPreview": "This file type cannot be previewed. Download it to open it."
   },
   "Activity": {
     "auth_login": "Signed in",
@@ -1331,14 +1334,18 @@
       "dai_dien": "Representative",
       "chuc_vu": "Title",
       "noi_lap": "Place of issue",
-      "note": "Note"
+      "note": "Note",
+      "email": "Email",
+      "website": "Website",
+      "zalo": "Zalo"
     },
     "hints": {
       "twoLines": "Press Enter for the line break, like the payment request header.",
       "inSentence": "Used in the “Pursuant to contract…” sentence and the greeting.",
       "shortAddress": "Printed as the address on the payment request.",
       "bank": "Printed after “Tại ”.",
-      "shortName": "Used in the file name: HSTT T08.2026 - Việt Panel - TP.xlsx"
+      "shortName": "Used in the file name: HSTT T08.2026 - Việt Panel - TP.xlsx",
+      "contactFooter": "Shown in the footer of shared document pages, not printed on the payment file."
     },
     "customersTitle": "Customers (Party A)",
     "customersSubtitle": "Lessee printed on the payment dossier. A customer can have several contracts.",

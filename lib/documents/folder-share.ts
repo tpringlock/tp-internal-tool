@@ -5,6 +5,7 @@ import type { DocType } from "@/lib/db/types";
 export interface SharedFolderFile {
   id: string;
   canonicalName: string;
+  mimeType: string;
   docType: DocType;
   fileSize: number;
 }
@@ -56,6 +57,7 @@ async function resolveValidClient(
 interface DocRow {
   id: string;
   canonical_name: string;
+  mime_type: string;
   doc_type: DocType;
   file_size: number;
   created_at: string;
@@ -76,7 +78,7 @@ export async function resolveFolderShareToken(
   const { data } = await admin
     .from("documents")
     .select(
-      "id, canonical_name, doc_type, file_size, created_at, projects!inner ( id, name, client_id )",
+      "id, canonical_name, mime_type, doc_type, file_size, created_at, projects!inner ( id, name, client_id )",
     )
     .eq("projects.client_id", client.clientId)
     .order("created_at", { ascending: false });
@@ -95,6 +97,7 @@ export async function resolveFolderShareToken(
     group.documents.push({
       id: row.id,
       canonicalName: row.canonical_name,
+      mimeType: row.mime_type,
       docType: row.doc_type,
       fileSize: row.file_size,
     });
@@ -115,6 +118,7 @@ export interface ResolvedFolderFile {
   documentId: string;
   storagePath: string;
   canonicalName: string;
+  mimeType: string;
 }
 
 /**
@@ -134,7 +138,7 @@ export async function resolveFolderShareFile(
   const { data } = await admin
     .from("documents")
     .select(
-      "id, storage_path, canonical_name, projects!inner ( client_id )",
+      "id, storage_path, canonical_name, mime_type, projects!inner ( client_id )",
     )
     .eq("id", documentId)
     .eq("projects.client_id", client.clientId)
@@ -142,6 +146,7 @@ export async function resolveFolderShareFile(
       id: string;
       storage_path: string;
       canonical_name: string;
+      mime_type: string;
       projects: { client_id: string } | null;
     }>();
 
@@ -151,5 +156,6 @@ export async function resolveFolderShareFile(
     documentId: data.id,
     storagePath: data.storage_path,
     canonicalName: data.canonical_name,
+    mimeType: data.mime_type,
   };
 }

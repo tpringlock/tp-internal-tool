@@ -146,6 +146,7 @@ export type DocumentRow = {
   doc_type: DocType;
   canonical_name: string;
   storage_path: string;
+  /** One of DOCUMENT_MIME_TYPES (lib/documents/file-types.ts; 0051). */
   mime_type: string;
   file_size: number;
   signed_attested: boolean;
@@ -594,6 +595,10 @@ export type CompanyProfile = {
   dai_dien: string;
   chuc_vu: string;
   noi_lap: string;
+  /** Contact details for the share pages' footer (0051); not printed on the HSTT. */
+  email: string;
+  website: string;
+  zalo: string;
   updated_by: string | null;
   created_at: string;
   updated_at: string;

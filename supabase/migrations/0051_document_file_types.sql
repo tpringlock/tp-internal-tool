@@ -1,7 +1,5 @@
 -- 0051 (C1): more document file types, and contact fields on the company profile.
 --
--- DRAFT for review: move to supabase/migrations/ only once approved.
---
 -- 1. documents.mime_type: PDF only -> the C1 list (lib/documents/file-types.ts).
 --    Every existing row is a PDF, so the new check holds for them.
 -- 2. documents bucket: 50 MiB per object and the same MIME list. Uploads now

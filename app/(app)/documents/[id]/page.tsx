@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { PdfFrame } from "@/components/ui/pdf-frame";
+import { DocumentPreview } from "@/components/document-preview";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { requestOrigin } from "@/lib/site-url";
 import { labelForAction } from "@/lib/activity-labels";
@@ -19,6 +19,7 @@ interface DocDetail {
   doc_type: DocType;
   created_at: string;
   file_size: number;
+  mime_type: string;
   projects: { name: string; clients: { name: string } | null } | null;
   uploader: { full_name: string } | null;
 }
@@ -49,7 +50,7 @@ export default async function DocumentDetailPage({
       supabase
         .from("documents")
         .select(
-          `id, canonical_name, doc_type, created_at, file_size,
+          `id, canonical_name, doc_type, created_at, file_size, mime_type,
            projects ( name, clients ( name ) ),
            uploader:profiles!documents_uploaded_by_fkey ( full_name )`,
         )
@@ -114,9 +115,13 @@ export default async function DocumentDetailPage({
               <CardTitle>{t("preview")}</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
-              <PdfFrame
+              <DocumentPreview
+                mimeType={doc.mime_type}
                 title={doc.canonical_name}
                 src={`/api/documents/${doc.id}`}
+                downloadHref={`/api/documents/${doc.id}?dl=1`}
+                noPreviewText={t("noPreview")}
+                downloadLabel={t("download")}
                 className="h-[60vh] w-full rounded-b-lg md:h-[640px]"
               />
             </CardBody>

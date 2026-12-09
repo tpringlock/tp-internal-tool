@@ -142,17 +142,18 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### C1. Thêm loại file
 
-- [ ] `lib/documents/file-types.ts`: kiểm tra đuôi file và phần đầu nội dung file. Test với file thật và file đổi đuôi.
-- [ ] Viết bản nháp migration 0051:
+- [x] `lib/documents/file-types.ts`: kiểm tra đuôi file và phần đầu nội dung file. Test với file thật và file đổi đuôi.
+- [x] Viết bản nháp migration 0051 (thiết kế `docs/thiet-ke-c1-loai-file.md`, **(anh)** duyệt 09/12/2026):
   - danh sách loại file được phép;
   - thêm email, website, Zalo vào `company_profile`;
   - file revert.
-- [ ] Form tải lên: thêm loại file, giới hạn 50MB, đổi chữ ô xác nhận.
-- [ ] Tên chuẩn giữ đuôi gốc của file (`naming.ts`).
-- [ ] Route xem và tải trả đúng Content-Type:
+- [x] Form tải lên: thêm loại file, giới hạn 50MB, đổi chữ ô xác nhận. Tải thẳng từ trình duyệt lên Storage (Vercel chặn request trên 4,5 MB), server đọc lại phần đầu file rồi mới lưu.
+- [x] Tên chuẩn giữ đuôi gốc của file (`naming.ts`).
+- [x] Route xem và tải trả đúng Content-Type (dạng stream, file trên 4,5 MB vẫn tải được):
   - PDF và ảnh: xem được ngay;
   - loại khác: tải về, kèm `nosniff`.
-- [ ] Bảng hồ sơ: biểu tượng theo loại file.
+- [x] Bảng hồ sơ: biểu tượng theo loại file.
+- [x] Email, website, Zalo ở `/admin/company`.
 
 ### Kiểm tra và đưa lên (bản 2)
 

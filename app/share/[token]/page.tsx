@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
 import { resolveShareToken } from "@/lib/documents/share";
 import { Button } from "@/components/ui/button";
-import { PdfFrame } from "@/components/ui/pdf-frame";
+import { DocumentPreview } from "@/components/document-preview";
 
 export default async function SharePage({
   params,
@@ -57,9 +57,13 @@ export default async function SharePage({
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 p-4">
-        <PdfFrame
+        <DocumentPreview
+          mimeType={share.mimeType}
           title={share.canonicalName}
           src={`/api/share/${token}`}
+          downloadHref={`/api/share/${token}?dl=1`}
+          noPreviewText={t("noPreview")}
+          downloadLabel={t("download")}
           className="h-[80vh] w-full rounded-lg border border-slate-200 bg-white"
         />
       </main>
