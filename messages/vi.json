@@ -556,7 +556,8 @@
     "codeRequired": "Vui lòng nhập mã",
     "partnerCodeMax": "Mã tối đa 50 ký tự",
     "partnerCodeFormat": "Mã chỉ gồm chữ, số và _ - . / (không dấu cách)",
-    "partnerRoleRequired": "Chọn ít nhất một vai trò: khách hàng hoặc nhà cung cấp"
+    "partnerRoleRequired": "Chọn ít nhất một vai trò: khách hàng hoặc nhà cung cấp",
+    "chooseProject": "Hãy chọn một công trình"
   },
   "Academy": {
     "title": "TP Academy",
@@ -1106,7 +1107,12 @@
     "dayRuleSummary": "Cách tính ngày: {delivery, select, yes {tính ngày giao} other {không tính ngày giao}}, {ret, select, yes {tính cả ngày trả} other {không tính ngày trả}}.",
     "voucherDateShort": "Phiếu {date}",
     "voucherDateShortTitle": "Ngày trên phiếu. Cách tính ngày của hợp đồng dời phiếu sang ngày hôm sau.",
-    "errVoucherDateOnVoucher": "Chưa sửa được về đúng ngày trên phiếu khi hợp đồng không tính ngày giao hoặc tính cả ngày trả. Chọn ngày khác, hoặc đổi cách tính ngày của hợp đồng."
+    "errVoucherDateOnVoucher": "Chưa sửa được về đúng ngày trên phiếu khi hợp đồng không tính ngày giao hoặc tính cả ngày trả. Chọn ngày khác, hoặc đổi cách tính ngày của hợp đồng.",
+    "site": "Công trình",
+    "siteHint": "Công trình của đối tác mà hợp đồng này thuộc về. Thêm công trình ở trang Đối tác.",
+    "noSite": "Chưa gắn công trình",
+    "noSiteMatch": "Không có công trình nào khớp.",
+    "siteLabel": "Công trình:"
   },
   "BillingFiles": {
     "title": "File nguồn MISA theo tháng",
@@ -1913,7 +1919,7 @@
     "errNotFound": "Không tìm thấy đối tác hoặc bạn không có quyền sửa.",
     "errSaveFailed": "Không lưu được đối tác.",
     "importTitle": "Nhập danh mục đối tác từ Excel",
-    "importSubtitle": "Đọc sheet KHACH_HANG hoặc NHA_CUNG_CAP của file mẫu, mỗi lần một sheet. Cột không có trong file thì giữ nguyên, ô để trống thì xóa giá trị cũ. Xem trước từng dòng rồi mới lưu.",
+    "importSubtitle": "Đọc sheet KHACH_HANG, NHA_CUNG_CAP hoặc CONG_TRINH của file mẫu, mỗi lần một sheet. Cột không có trong file thì giữ nguyên, ô để trống thì xóa giá trị cũ. Xem trước từng dòng rồi mới lưu.",
     "chooseFile": "Chọn file Excel (.xlsx)",
     "chooseFileHint": "File mẫu danh mục đối tác, hoặc file Xuất danh mục đã sửa",
     "errChooseFile": "Hãy chọn file Excel.",
@@ -1953,6 +1959,29 @@
     "sheetCustomersHint": "Bật vai trò khách hàng cho mọi dòng.",
     "sheetSuppliers": "Nhà cung cấp (NHA_CUNG_CAP)",
     "sheetSuppliersHint": "Bật vai trò nhà cung cấp và ghi quan hệ với TP. Cùng mã với khách hàng = cùng một đối tác.",
-    "relationFilter": "Quan hệ với TP"
+    "relationFilter": "Quan hệ với TP",
+    "sheetSites": "Công trình",
+    "sheetSitesHint": "Thêm, sửa công trình theo Mã công trình và gắn hợp đồng bill theo Mã kho MISA. Các cột hợp đồng chỉ để đối chiếu, không ghi đè.",
+    "countLinked": "Gắn hợp đồng",
+    "importedSiteCounts": "Thêm mới {inserted}, cập nhật {updated}, gắn {linked} hợp đồng, không đổi {unchanged}.",
+    "confirmSiteImport": "Lưu: thêm {inserted}, cập nhật {updated}, gắn {linked} hợp đồng",
+    "sitePartner": "Đối tác: {partner}",
+    "siteLink": "Gắn hợp đồng {contract}",
+    "siteLinkedAlready": "Đã gắn hợp đồng {contract}",
+    "errSiteLinkFailed": "Đã lưu công trình nhưng chưa gắn được hợp đồng: {contracts}. Có thể hợp đồng vừa được gắn công trình khác; xem lại ở màn Hợp đồng.",
+    "errSiteCodeInUse": "Mã công trình này đã được dùng.",
+    "errSiteNotFound": "Không tìm thấy công trình, hoặc tài khoản không có quyền sửa.",
+    "siteSaved": "Đã lưu công trình.",
+    "siteCreated": "Đã thêm công trình {name}.",
+    "addSite": "Thêm công trình",
+    "editSite": "Sửa",
+    "siteName": "Tên công trình",
+    "siteCode": "Mã công trình",
+    "siteCodeHint": "2–20 ký tự: chữ không dấu, số, _ và -. Tự viết hoa.",
+    "siteAddress": "Địa chỉ công trình",
+    "siteStatus": "Trạng thái",
+    "siteActive": "Đang thuê",
+    "siteArchived": "Đã kết thúc",
+    "siteContracts": "Hợp đồng bill"
   }
 }

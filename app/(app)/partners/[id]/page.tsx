@@ -8,16 +8,13 @@ import type { Client } from "@/lib/db/types";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { pageTitleClass } from "@/components/page-title";
 import { DeleteClientButton } from "@/app/(app)/admin/clients/client-forms";
-import {
-  ClientProjectsManager,
-  type ClientProject,
-} from "@/app/(app)/admin/clients/[id]/client-projects-manager";
 import { PartnerForm } from "../partner-form";
+import { PartnerSites, type PartnerSite, type PartnerSiteContract } from "./partner-sites";
 
 /**
  * One partner: details (editable by admins, managers, accountants), the
- * projects / construction sites under it and the billing contracts that
- * print it as Bên A.
+ * projects / construction sites under it with their billing contracts (B4),
+ * and the billing contracts that print it as Bên A.
  */
 export default async function PartnerPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePartnerViewer();
@@ -28,7 +25,7 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
   const supabase = await createClient();
   const [{ data: partner }, { data: projectRows }, { data: hsttRows }] = await Promise.all([
     supabase.from("clients").select("*").eq("id", id).maybeSingle<Client>(),
-    supabase.from("projects").select("id, name, code, status").eq("client_id", id).order("name"),
+    supabase.from("projects").select("id, name, code, status, address").eq("client_id", id).order("name"),
     canViewBilling(role)
       ? supabase
           .from("billing_contract_hstt")
@@ -37,7 +34,29 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
       : Promise.resolve({ data: [] }),
   ]);
   if (!partner) notFound();
-  const projects = (projectRows ?? []) as ClientProject[];
+  const projectList = (projectRows ?? []) as Omit<PartnerSite, "contracts">[];
+  // Billing contracts linked to these sites (B4); demo contracts are left out.
+  const siteContracts =
+    canViewBilling(role) && projectList.length > 0
+      ? ((
+          await supabase
+            .from("billing_contracts")
+            .select("id, code, contract_no, active, project_id")
+            .in(
+              "project_id",
+              projectList.map((p) => p.id),
+            )
+            .eq("is_demo", false)
+            .order("code")
+        ).data ?? [])
+      : [];
+  const contractsBySite = Map.groupBy(siteContracts, (c) => c.project_id ?? "");
+  const projects: PartnerSite[] = projectList.map((p) => ({
+    ...p,
+    contracts: (contractsBySite.get(p.id) ?? []).map(
+      ({ id, code, contract_no, active }): PartnerSiteContract => ({ id, code, contract_no, active }),
+    ),
+  }));
   const contracts = (hsttRows ?? []).flatMap((h) => {
     const c = Array.isArray(h.billing_contracts) ? h.billing_contracts[0] : h.billing_contracts;
     return c ? [{ id: h.contract_id, ...c }] : [];
@@ -101,20 +120,14 @@ export default async function PartnerPage({ params }: { params: Promise<{ id: st
           <CardTitle>{t("projects", { count: projects.length })}</CardTitle>
         </CardHeader>
         <CardBody className="p-0">
-          {canManageContent(role) ? (
-            <ClientProjectsManager projects={projects} canDelete={isAdmin} />
-          ) : projects.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-slate-500">{t("noProjects")}</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {projects.map((p) => (
-                <li key={p.id} className="flex items-baseline justify-between gap-2 px-5 py-3 text-sm">
-                  <span className="font-medium text-slate-900">{p.name}</span>
-                  <span className="font-mono text-xs text-slate-500">{p.code}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PartnerSites
+            partnerId={partner.id}
+            sites={projects}
+            canEdit={canEditPartners(role)}
+            canManage={canManageContent(role)}
+            canDelete={isAdmin}
+            showContracts={canViewBilling(role)}
+          />
         </CardBody>
       </Card>
     </div>

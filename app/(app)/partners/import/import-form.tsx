@@ -8,22 +8,30 @@ import {
   confirmPartnerImport,
   previewPartnerImport,
   type ClientPartnerPreview,
+  type ImportPreviewRow,
+  type ImportSheetName,
   type PartnerImportState,
 } from "@/app/actions/partners";
-import { partnerFieldLabel, type PartnerFieldValue, type PartnerRowResult } from "@/lib/partners/partner-match";
+import type { PartnerFieldValue } from "@/lib/partners/partner-match";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { CUSTOMER_SHEET, SUPPLIER_SHEET } from "@/lib/partners/partner-sheet";
-import type { PartnerSheetName } from "@/lib/partners/partner-import";
+import { CUSTOMER_SHEET, SITE_SHEET, SUPPLIER_SHEET } from "@/lib/partners/partner-sheet";
 import { useActionCall } from "@/components/ui/use-form-action";
 import { cn } from "@/lib/utils";
 
 type T = ReturnType<typeof useTranslations<"Partners">>;
 
+const SHEETS = [
+  { sheet: CUSTOMER_SHEET, label: "sheetCustomers", hint: "sheetCustomersHint" },
+  { sheet: SUPPLIER_SHEET, label: "sheetSuppliers", hint: "sheetSuppliersHint" },
+  { sheet: SITE_SHEET, label: "sheetSites", hint: "sheetSitesHint" },
+] as const;
+
 /**
- * Excel import of the partner catalogue (sheet KHACH_HANG): choose a file ->
+ * Excel import of the partner catalogue, one sheet at a time (KHACH_HANG,
+ * NHA_CUNG_CAP, or CONG_TRINH for construction sites + contract links): choose a file ->
  * preview (errors and warnings per row, every changed cell old -> new, code
  * changes, same-name rows to merge or add) -> confirm. The server reads and
  * matches the file again on confirm and refuses when the result changed.
@@ -33,7 +41,7 @@ export function PartnerImportForm() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [merges, setMerges] = useState<Record<number, string>>({});
-  const [sheet, setSheet] = useState<PartnerSheetName>(CUSTOMER_SHEET);
+  const [sheet, setSheet] = useState<ImportSheetName>(CUSTOMER_SHEET);
   const [last, setLast] = useState<"preview" | "confirm">("preview");
   const [previewState, preview, previewing] = useActionCall<PartnerImportState>(previewPartnerImport, {}, {
     resetOnFailure: true,
@@ -51,14 +59,14 @@ export function PartnerImportForm() {
     {},
   );
 
-  const formData = (f: File, m: Record<number, string>, s: PartnerSheetName = sheet) => {
+  const formData = (f: File, m: Record<number, string>, s: ImportSheetName = sheet) => {
     const fd = new FormData();
     fd.append("file", f);
     fd.append("sheet", s);
     for (const [row, id] of Object.entries(m)) if (id) fd.append(`merge_${row}`, id);
     return fd;
   };
-  const runPreview = (f: File, m: Record<number, string>, s: PartnerSheetName = sheet) => {
+  const runPreview = (f: File, m: Record<number, string>, s: ImportSheetName = sheet) => {
     setLast("preview");
     preview(formData(f, m, s));
   };
@@ -72,7 +80,7 @@ export function PartnerImportForm() {
       <fieldset className="space-y-2 rounded-2xl border border-slate-200 p-4 text-sm">
         <legend className="px-1 font-medium text-slate-700">{t("sheetLabel")}</legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {([CUSTOMER_SHEET, SUPPLIER_SHEET] as const).map((s) => (
+          {SHEETS.map(({ sheet: s, label, hint }) => (
             <label key={s} className="flex cursor-pointer items-start gap-2">
               <input
                 type="radio"
@@ -88,12 +96,8 @@ export function PartnerImportForm() {
                 className="mt-0.5"
               />
               <span>
-                <span className="block font-medium text-slate-900">
-                  {s === CUSTOMER_SHEET ? t("sheetCustomers") : t("sheetSuppliers")}
-                </span>
-                <span className="block text-xs text-slate-500">
-                  {s === CUSTOMER_SHEET ? t("sheetCustomersHint") : t("sheetSuppliersHint")}
-                </span>
+                <span className="block font-medium text-slate-900">{t(label)}</span>
+                <span className="block text-xs text-slate-500">{t(hint)}</span>
               </span>
             </label>
           ))}
@@ -125,9 +129,13 @@ export function PartnerImportForm() {
       </label>
 
       {!file && confirmState.imported && last === "confirm" && (
-        <Alert tone="success">
-          <p className="font-medium">{confirmState.success}</p>
-          <p>{t("importedCounts", { ...confirmState.imported })}</p>
+        <Alert tone={confirmState.error ? "error" : "success"}>
+          <p className="font-medium">{confirmState.error ?? confirmState.success}</p>
+          <p>
+            {confirmState.imported.linked !== undefined
+              ? t("importedSiteCounts", { ...confirmState.imported, linked: confirmState.imported.linked })
+              : t("importedCounts", { ...confirmState.imported, recoded: confirmState.imported.recoded ?? 0 })}
+          </p>
           <Link href="/partners" className="font-medium underline">
             {t("backToList")}
           </Link>
@@ -166,7 +174,9 @@ export function PartnerImportForm() {
                 confirm(fd);
               }}
             >
-              {t("confirmImport", { inserted: p.counts.inserted, updated: p.counts.updated })}
+              {p.sheet === SITE_SHEET
+                ? t("confirmSiteImport", { inserted: p.counts.inserted, updated: p.counts.updated, linked: p.counts.linked ?? 0 })
+                : t("confirmImport", { inserted: p.counts.inserted, updated: p.counts.updated })}
             </Button>
             {!p.canImport && (
               <span className="text-sm text-slate-500">{p.counts.errors > 0 ? t("fixErrorsFirst") : t("nothingToImport")}</span>
@@ -182,7 +192,9 @@ function Summary({ p, t }: { p: ClientPartnerPreview; t: T }) {
   const items = [
     { label: t("countInserted"), value: p.counts.inserted, tone: "text-emerald-700" },
     { label: t("countUpdated"), value: p.counts.updated, tone: "text-sky-700" },
-    { label: t("countRecoded"), value: p.counts.recoded, tone: "text-violet-700" },
+    p.sheet === SITE_SHEET
+      ? { label: t("countLinked"), value: p.counts.linked ?? 0, tone: "text-violet-700" }
+      : { label: t("countRecoded"), value: p.counts.recoded ?? 0, tone: "text-violet-700" },
     { label: t("countUnchanged"), value: p.counts.unchanged, tone: "text-slate-600" },
     { label: t("countErrors"), value: p.counts.errors, tone: "text-red-700" },
     { label: t("countWarnings"), value: p.warningCount, tone: "text-amber-700" },
@@ -259,6 +271,15 @@ function Rows({
               </span>
               <span className="min-w-0 break-words font-medium text-slate-900">{r.name}</span>
             </div>
+            {(r.partner || r.link || r.linkedAlready) && (
+              <p className="min-w-0 break-words text-xs text-slate-600">
+                {r.partner && t("sitePartner", { partner: r.partner })}
+                {r.link && (
+                  <span className="ml-2 font-medium text-violet-700">{t("siteLink", { contract: r.link })}</span>
+                )}
+                {r.linkedAlready && <span className="ml-2">{t("siteLinkedAlready", { contract: r.linkedAlready })}</span>}
+              </p>
+            )}
             {r.candidates.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
                 <span className="text-xs">{t("sameNameFound")}</span>
@@ -281,8 +302,8 @@ function Rows({
             {r.op === "update" && r.changes.length > 0 && (
               <ul className="grid gap-1 sm:grid-cols-2">
                 {r.changes.map((c) => (
-                  <li key={c.field} className="min-w-0 break-words text-xs text-slate-600">
-                    <span className="font-medium text-slate-800">{partnerFieldLabel(c.field)}:</span>{" "}
+                  <li key={c.label} className="min-w-0 break-words text-xs text-slate-600">
+                    <span className="font-medium text-slate-800">{c.label}:</span>{" "}
                     <span className="text-slate-400 line-through">{show(c.before, t)}</span>{" "}
                     <span className={c.after === null ? "text-red-700" : "text-slate-900"}>→ {show(c.after, t)}</span>
                   </li>
@@ -297,7 +318,7 @@ function Rows({
   );
 }
 
-function OpBadge({ r, t }: { r: PartnerRowResult; t: T }) {
+function OpBadge({ r, t }: { r: ImportPreviewRow; t: T }) {
   const map = {
     insert: ["bg-emerald-50 text-emerald-800", t("opInsert")],
     update: ["bg-sky-50 text-sky-800", r.merged ? t("opMerge") : t("opUpdate")],

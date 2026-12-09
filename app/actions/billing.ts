@@ -650,6 +650,7 @@ function parseContractForm(formData: FormData) {
     count_delivery_day: formData.get("count_delivery_day") === "on",
     count_return_day: formData.get("count_return_day") === "on",
     active: formData.get("active") !== "off",
+    project_id: formData.has("project_id") ? formData.get("project_id") : undefined,
   });
 }
 
@@ -725,6 +726,7 @@ export async function updateBillingContract(
       code: parsed.data.code,
       count_delivery_day: parsed.data.count_delivery_day,
       count_return_day: parsed.data.count_return_day,
+      project_id: parsed.data.project_id,
     },
   });
   revalidateBilling();

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import type { ExistingPartner } from "./partner-match";
+import type { ExistingSite, SiteContract, SiteOption } from "./site-match";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -44,4 +45,69 @@ export async function loadMisaPartnerCodes(supabase: Supabase, codes: string[]):
     for (const r of data ?? []) if (r.code) found.add(r.code);
   }
   return found;
+}
+
+/** Every construction site (projects), paged. */
+export async function loadSites(supabase: Supabase): Promise<ExistingSite[]> {
+  const out: ExistingSite[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id, code, name, client_id, address, status, created_by")
+      .order("id")
+      .range(from, from + PAGE - 1)
+      .returns<ExistingSite[]>();
+    if (error) throw error;
+    out.push(...(data ?? []));
+    if (!data || data.length < PAGE) return out;
+  }
+}
+
+type ContractRow = Omit<SiteContract, "contract_date"> & {
+  billing_contract_hstt: { contract_date: string | null } | { contract_date: string | null }[] | null;
+};
+
+/** Real (non-demo) billing contracts with their HSTT signing date, for B4 linking. */
+export async function loadSiteContracts(supabase: Supabase): Promise<SiteContract[]> {
+  const { data, error } = await supabase
+    .from("billing_contracts")
+    .select(
+      "id, code, misa_kho, project_id, contract_no, contract_start, period_start_day, count_delivery_day, count_return_day, " +
+        "billing_contract_hstt(contract_date)",
+    )
+    .eq("is_demo", false)
+    .returns<ContractRow[]>();
+  if (error) throw error;
+  return (data ?? []).map(({ billing_contract_hstt: h, ...c }) => ({
+    ...c,
+    contract_date: (Array.isArray(h) ? h[0] : h)?.contract_date ?? null,
+  }));
+}
+
+
+type SiteOptionRow = {
+  id: string;
+  code: string;
+  name: string;
+  client_id: string;
+  clients: { code: string; name: string } | { code: string; name: string }[] | null;
+};
+
+/** Every site with its partner, paged; for the contract form (B4). */
+export async function loadSiteOptions(supabase: Supabase): Promise<SiteOption[]> {
+  const out: SiteOption[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id, code, name, client_id, clients(code, name)")
+      .order("id")
+      .range(from, from + PAGE - 1)
+      .returns<SiteOptionRow[]>();
+    if (error) throw error;
+    for (const r of data ?? []) {
+      const c = Array.isArray(r.clients) ? r.clients[0] : r.clients;
+      out.push({ id: r.id, code: r.code, name: r.name, clientId: r.client_id, partnerCode: c?.code ?? "", partnerName: c?.name ?? "" });
+    }
+    if (!data || data.length < PAGE) return out.sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  }
 }
