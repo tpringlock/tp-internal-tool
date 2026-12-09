@@ -167,7 +167,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### C2, C3. Khu tài liệu và folder
 
-- [ ] Viết thiết kế chi tiết:
+- [x] Viết thiết kế chi tiết (`docs/thiet-ke-c2-c3-khu-folder.md`, nháp `supabase/drafts/0052_document_folders.sql`):
   - bảng folder dạng cây, khu tài liệu;
   - quyền xem theo cây (RLS);
   - quyền tải lên khu Hành chính do admin cấp;
