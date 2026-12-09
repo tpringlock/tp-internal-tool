@@ -40,6 +40,15 @@ const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/s/[code]",
+    description:
+      "Công khai: tệp của link chia sẻ ngắn (1 file, folder đối tác hoặc bộ nhiều file). Với folder và bộ file, tệp phải thuộc link.",
+    auth: "Mã link ngắn",
+    params: "?doc=<id> (folder, bộ file), ?dl=1 để tải xuống",
+    response: "File stream",
+  },
+  {
+    method: "GET",
     path: "/api/share/[token]",
     description: "Công khai: trả về PDF tài liệu được chia sẻ qua token.",
     auth: "Token chia sẻ",

@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/billing/calculations/**": ["./docs/hstt/hstt-template.xlsx"],
     "/api/billing/hstt-templates/**": ["./docs/hstt/hstt-template.xlsx"],
+    // Share link preview image (C4): font, logo and band pictures.
+    "/s/**": ["./assets/fonts/*.ttf", "./public/logo-tp.png", "./public/share-hero/*.jpg"],
   },
 };
 

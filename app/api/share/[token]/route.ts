@@ -2,44 +2,38 @@ import { type NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
 import { streamDocument } from "@/lib/documents/serve";
-import { resolveShareToken } from "@/lib/documents/share";
+import { isPreviewBot } from "@/lib/documents/share-bots";
+import { resolveSharedDocument } from "@/lib/documents/share-resolve";
 
 /**
- * Public: streams a shared document for a valid token. No auth required,
- * but the token must exist and be unexpired/unrevoked. `?dl=1` downloads and is
- * logged as an anonymous open; inline loads (the viewer preview) are not logged
- * here, since the viewer page already records the open.
+ * Public: streams the document of an older one-file link (/share/<token>).
+ * No auth required, but the token must exist and be unexpired/unrevoked.
+ * `?dl=1` downloads and is logged; inline loads (the viewer) are not, since
+ * the page already records the open.
  */
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ token: string }> },
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const share = await resolveShareToken(token);
-  if (!share) {
-    return new NextResponse("This link is invalid or has expired.", {
-      status: 410,
-    });
+  const doc = await resolveSharedDocument({ token }, null, "file");
+  if (!doc) {
+    return new NextResponse("This link is invalid or has expired.", { status: 410 });
   }
 
   const download = request.nextUrl.searchParams.get("dl") === "1";
-  const admin = createAdminClient();
-
-  if (download) {
-    await logActivity(admin, {
+  if (download && !isPreviewBot(request.headers.get("user-agent"))) {
+    await logActivity(createAdminClient(), {
       action: "share.downloaded",
       entityType: "document",
-      entityId: share.documentId,
+      entityId: doc.documentId,
       actorUserId: null,
       ip: request.headers.get("x-forwarded-for"),
-      metadata: { token },
+      metadata: { short_code: doc.code, via: "token" },
     });
   }
 
   return streamDocument({
-    storagePath: share.storagePath,
-    canonicalName: share.canonicalName,
-    mimeType: share.mimeType,
+    storagePath: doc.storagePath,
+    canonicalName: doc.canonicalName,
+    mimeType: doc.mimeType,
     download,
   });
 }

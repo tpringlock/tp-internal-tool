@@ -1,9 +1,9 @@
 # Thiết kế C4 + C6: link chia sẻ ngắn mang nhận diện TP, chia sẻ nhiều file
 
-Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C4, C6 (bản 3). **Chờ anh duyệt.**
+Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục C4, C6 (bản 3). **Đã duyệt 09/12/2026** (cả 5 câu hỏi mục 8 theo đề xuất), code ở nhánh `feature/share-branding`.
 
 - Bản mẫu giao diện (5 màn): https://claude.ai/artifact/Ks5dvPVNpC9Vyi2ewegucg
-- Migration nháp: `supabase/drafts/0053_share_short_links_bundles.sql` (+ `.revert.sql`). Chưa nằm trong `supabase/migrations/`.
+- Migration: `supabase/migrations/0053_share_short_links_bundles.sql`, revert `supabase/revert/0053_share_short_links_bundles.revert.sql`.
 
 Đã chốt 04/12/2026:
 - "Đổi tên link" nghĩa là: tiêu đề là tên file/folder, có ảnh xem trước, link ngắn.
@@ -46,7 +46,7 @@ Màn 1 (1 file), màn 2 (bộ file / folder), màn 3 (điện thoại 390px) c�
 - **Dải ảnh đầu trang:** ảnh công trình phủ lớp xanh đậm để chữ dễ đọc. Dòng "Tài liệu chia sẻ từ Ringlock TP", rồi:
   - share 1 file: slogan "Xây giá trị. Dựng niềm tin" làm tiêu đề lớn;
   - share bộ / folder: tên bộ (hoặc tên đối tác) làm tiêu đề, slogan ở dòng phụ.
-  - Ảnh: `public/share/hero-1.jpg`, `hero-2.jpg`, `hero-3.jpg`. Mỗi link luôn dùng cùng một ảnh (chọn theo mã link). Trước mắt là ảnh tạm màu xanh trơn; anh chép ảnh thật đè lên đúng tên file, không phải sửa code. Ảnh nên ngang, khoảng 1920×600, dưới 400 KB.
+  - Ảnh: `public/share-hero/hero-1.jpg`, `hero-2.jpg`, `hero-3.jpg` (không đặt trong `public/share/` để khỏi trùng đường dẫn trang `/share/<token>`). Mỗi link luôn dùng cùng một ảnh (chọn theo mã link). Trước mắt là ảnh tạm màu xanh trơn; anh chép ảnh thật đè lên đúng tên file, không phải sửa code. Ảnh nên ngang, khoảng 1920×600, dưới 400 KB.
 - **Khối tài liệu** (thẻ trắng đè lên mép dưới dải ảnh):
   - 1 file: biểu tượng loại file, tên, loại tài liệu, dung lượng, ngày, hạn link; nút Mở tab mới và Tải xuống; khung xem PDF/ảnh như hiện nay (Word, Excel, ZIP chỉ có nút tải).
   - Bộ file / folder: ô tìm kiếm, danh sách nhóm theo folder, mỗi file có nút Xem (PDF, ảnh) và Tải xuống. Trên điện thoại nút xuống dòng riêng, đủ to để bấm.
@@ -90,9 +90,9 @@ Màn 5 của bản mẫu.
 - **"Tải tất cả" thành file zip:** để sau (đã chốt).
 - **Nhật ký:** `share_bundle.created`, `share_bundle.revoked`, `share_bundle.opened`, `share_bundle.downloaded`.
 
-## 6. Migration 0053 (nháp, cần duyệt)
+## 6. Migration 0053 (đã duyệt)
 
-`supabase/drafts/0053_share_short_links_bundles.sql`. Chỉ thêm, không xóa gì, không đụng bảng billing.
+`supabase/migrations/0053_share_short_links_bundles.sql`. Chỉ thêm, không xóa gì, không đụng bảng billing.
 
 1. `private.short_code()`: sinh mã 12 ký tự base62, ngẫu nhiên đều (lấy mẫu loại bỏ).
 2. `short_code` (duy nhất, tự sinh) trên `share_links` và `folder_share_links`; link đang có được cấp mã.
@@ -145,10 +145,10 @@ Server đọc bộ cho người không đăng nhập vẫn dùng service role (n
   - Ô chọn nhiều + hộp "Chia sẻ các file đã chọn" trong `document-table.tsx` / `folder-view.tsx` / `partner-workspace.tsx`.
   - Trang `/admin/shares`.
 - Actions `app/actions/share-bundles.ts` (`createShareBundle`, `revokeShareBundle`; guard `requireUser`, RLS/RPC quyết định quyền); link share 1 file và folder trả thêm link ngắn.
-- Ảnh tạm `public/share/hero-1..3.jpg` (em tạo ảnh màu trơn), font `assets/fonts/BeVietnamPro-{Regular,Bold}.ttf` + `OFL.txt`.
+- Ảnh tạm `public/share-hero/hero-1..3.jpg` (ảnh màu trơn), font `assets/fonts/BeVietnamPro-{Regular,Bold}.ttf` + `OFL.txt`.
 - Messages vi + en, nhãn nhật ký, `lib/db/types.ts`.
 
-## 8. Câu hỏi cần anh chốt
+## 8. Câu hỏi đã chốt (09/12/2026: theo đề xuất)
 
 1. **Font cho ảnh xem trước:**
    - Ảnh do server vẽ nên cần file font nằm trong repo. Em đề xuất tải 2 file Be Vietnam Pro (Regular, Bold, khoảng 300 KB, giấy phép OFL cho dùng thương mại) từ kho chính thức Google Fonts (github.com/google/fonts) vào `assets/fonts/`.

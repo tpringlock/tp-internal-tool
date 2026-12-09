@@ -12,6 +12,7 @@ import { requestOrigin } from "@/lib/site-url";
 import type { DocType, DocumentZone } from "@/lib/db/types";
 import {
   canCreateTopFolder,
+  canShareDocument,
   folderHref,
   folderLabel,
   folderPathLabel,
@@ -26,6 +27,11 @@ import { NewFolderButton } from "./folder-actions";
 import { FolderShareManager, type FolderShareLinkView } from "./clients/[clientId]/folder-share-manager";
 import { ScrollToHighlight } from "./clients/[clientId]/scroll-to-highlight";
 import { AddProjectButton } from "./clients/[clientId]/add-project-button";
+import { ShareSelectionProvider } from "./share-selection";
+import { ShareBundleList } from "./share-bundle-list";
+import { bundleScopeKey, defaultBundleName } from "@/lib/documents/share-bundles";
+import { shortShareUrl } from "@/lib/documents/share-code";
+import { loadShareBundles } from "@/lib/documents/share-bundles-server";
 
 interface ClientRow {
   id: string;
@@ -67,13 +73,16 @@ export async function PartnerWorkspace({
   if (!isUuid(clientId)) notFound();
   const highlight = isUuid(sp.highlight ?? "") ? sp.highlight! : "";
   const canManage = canManageContent(user.profile.role);
-  // Folder links expose every customer-zone file of the partner: managers/admins only.
-  const tab: Tab = sp.tab === "share" && canManage && zone === "customer" ? "share" : "files";
+  // Share tab: everyone (their own multi-file bundles, C6). Folder links expose
+  // every customer-zone file of the partner: managers/admins only.
+  const tab: Tab = sp.tab === "share" ? "share" : "files";
+  const showFolderLinks = canManage && zone === "customer";
   const isAdmin = user.profile.role === "admin";
   const supabase = await createClient();
   const t = await getTranslations("DocWorkspace");
   const tf = await getTranslations("DocFolders");
   const ts = await getTranslations("Shares");
+  const tb = await getTranslations("ShareBundles");
 
   const wantsHighlight = tab === "files" && Boolean(highlight) && !sp.page;
   const [{ data: client }, tree, access, { data: hlDoc }, { data: shareData }] = await Promise.all([
@@ -89,10 +98,10 @@ export async function PartnerWorkspace({
           .eq("document_folders.client_id", clientId)
           .maybeSingle<{ created_at: string }>()
       : Promise.resolve({ data: null }),
-    tab === "share"
+    tab === "share" && showFolderLinks
       ? supabase
           .from("folder_share_links")
-          .select("id, token, expires_at, revoked_at, created_at")
+          .select("id, short_code, expires_at, revoked_at, created_at")
           .eq("client_id", clientId)
           .order("created_at", { ascending: false })
       : Promise.resolve({ data: null }),
@@ -144,24 +153,31 @@ export async function PartnerWorkspace({
       .eq("document_folders.client_id", clientId)
       .order("created_at", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
-    documents = ((data ?? []) as unknown as DocRow[]).map((d) => ({
-      id: d.id,
-      canonical_name: d.canonical_name,
-      mime_type: d.mime_type,
-      doc_type: d.doc_type,
-      file_size: d.file_size,
-      created_at: d.created_at,
-      context: folderPathLabel(tree.index, d.folder_id, " › ") || null,
-    }));
+    const scope = bundleScopeKey(zone, clientId);
+    documents = ((data ?? []) as unknown as DocRow[]).map((d) => {
+      const folder = tree.index.byId.get(d.folder_id);
+      return {
+        id: d.id,
+        canonical_name: d.canonical_name,
+        mime_type: d.mime_type,
+        doc_type: d.doc_type,
+        file_size: d.file_size,
+        created_at: d.created_at,
+        context: folderPathLabel(tree.index, d.folder_id, " › ") || null,
+        // C6: the user may put the file in a share bundle.
+        shareScope: folder && canShareDocument(access, folder) ? scope : null,
+      };
+    });
     total = count ?? 0;
   }
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   // ---- Share links (share tab) -----------------------------------------
   const origin = await requestOrigin();
+  const bundles = tab === "share" ? await loadShareBundles(supabase, origin, { zone, clientId }) : [];
   const shareLinks: FolderShareLinkView[] = (shareData ?? []).map((l) => ({
     id: l.id,
-    url: `${origin}/share/folder/${l.token}`,
+    url: shortShareUrl(origin, l.short_code),
     expires_at: l.expires_at,
     revoked_at: l.revoked_at,
     created_at: l.created_at,
@@ -232,7 +248,6 @@ export async function PartnerWorkspace({
               { id: "share", href: `${base}?tab=share`, Icon: Link2, label: t("tabShare") },
             ] as const
           )
-            .filter((item) => item.id !== "share" || (canManage && zone === "customer"))
             .map((item) => (
               <Link
                 key={item.id}
@@ -252,14 +267,27 @@ export async function PartnerWorkspace({
       </div>
 
       {tab === "share" ? (
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <header className="border-b border-slate-100 px-5 py-4">
-            <h2 className="text-base font-semibold text-slate-900">{ts("folderShareTitle")}</h2>
-          </header>
-          <div className="min-w-0 overflow-hidden px-5 py-4">
-            <FolderShareManager clientId={clientId} links={shareLinks} />
-          </div>
-        </section>
+        <div className="space-y-5">
+          {showFolderLinks && (
+            <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <header className="border-b border-slate-100 px-5 py-4">
+                <h2 className="text-base font-semibold text-slate-900">{ts("folderShareTitle")}</h2>
+              </header>
+              <div className="min-w-0 overflow-hidden px-5 py-4">
+                <FolderShareManager clientId={clientId} links={shareLinks} />
+              </div>
+            </section>
+          )}
+          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <header className="border-b border-slate-100 px-5 py-4">
+              <h2 className="text-base font-semibold text-slate-900">{tb("listTitle")}</h2>
+              <p className="mt-0.5 text-sm text-slate-500">{tb("listHint")}</p>
+            </header>
+            <div className="min-w-0 overflow-hidden px-5 py-2">
+              <ShareBundleList bundles={bundles} />
+            </div>
+          </section>
+        </div>
       ) : (
         <div className="grid gap-5 xl:grid-cols-[17rem_minmax(0,1fr)]">
           {/* Top-level folders: card on xl, chip row below */}
@@ -312,22 +340,24 @@ export async function PartnerWorkspace({
               </Link>
             </header>
 
-            {documents.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
-                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                  <FileText className="h-6 w-6" aria-hidden />
-                </span>
-                <p className="text-sm text-slate-500">{t("noFiles")}</p>
-              </div>
-            ) : (
-              <DocumentTable documents={documents} highlightId={highlight} canDelete={isAdmin} />
-            )}
+            <ShareSelectionProvider defaultName={defaultBundleName([client.name])}>
+              {documents.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                    <FileText className="h-6 w-6" aria-hidden />
+                  </span>
+                  <p className="text-sm text-slate-500">{t("noFiles")}</p>
+                </div>
+              ) : (
+                <DocumentTable documents={documents} highlightId={highlight} canDelete={isAdmin} selectable />
+              )}
 
-            {totalPages > 1 && (
-              <div className="border-t border-slate-100 px-5 py-3">
-                <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${base}?page=${p}`} />
-              </div>
-            )}
+              {totalPages > 1 && (
+                <div className="border-t border-slate-100 px-5 py-3">
+                  <Pagination page={pageNum} totalPages={totalPages} total={total} hrefForPage={(p) => `${base}?page=${p}`} />
+                </div>
+              )}
+            </ShareSelectionProvider>
           </section>
         </div>
       )}

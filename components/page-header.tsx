@@ -24,6 +24,7 @@ const SEGMENT_LABEL: Record<string, string> = {
   new: "new",
   partners: "partners",
   import: "import",
+  shares: "shares",
 };
 
 /** Cumulative paths that have a real, linkable page. Everything else (dynamic
@@ -40,6 +41,7 @@ const NAVIGABLE = new Set([
   "/admin/projects",
   "/admin/academy",
   "/admin/activity",
+  "/admin/shares",
   "/profile",
 ]);
 

@@ -20,7 +20,7 @@ export const SHELL_NAMESPACES = [
 
 export const MODULE_NAMESPACES = {
   auth: ["Auth"],
-  documents: ["Admin", "DocFolders", "DocTypes", "DocWorkspace", "Documents", "Shares"],
+  documents: ["Admin", "DocFolders", "DocTypes", "DocWorkspace", "Documents", "ShareBundles", "Shares"],
   academy: ["Academy", "AcademyAdmin", "AcademyNav", "DocWorkspace"],
   admin: [
     "AcademyAdmin",
@@ -32,6 +32,7 @@ export const MODULE_NAMESPACES = {
     "MisaData",
     "MisaSync",
     "MisaTest",
+    "Shares",
   ],
   // Partner catalogue (0050); "Admin" for the shared client / project controls.
   partners: ["Admin", "Partners"],

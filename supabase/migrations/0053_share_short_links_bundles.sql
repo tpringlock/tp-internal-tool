@@ -1,5 +1,5 @@
 -- 0053: C4 short share links + C6 bundles (several files, one link).
--- DRAFT, waiting for review. Only adds; nothing is dropped or rewritten.
+-- Approved 09/12/2026. Only adds; nothing is dropped or rewritten.
 --
 -- C4: every public link gets a 12-character short code (base62, ~71 bits),
 --     served at /s/<code>. The long /share/<token> and /share/folder/<token>

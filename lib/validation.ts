@@ -1,4 +1,6 @@
 import { z, type ZodError } from "zod";
+import { BUNDLE_MAX_FILES, BUNDLE_NAME_MAX } from "@/lib/documents/share-bundles";
+import { isShareDays } from "@/lib/documents/share-code";
 import { PARTNER_CODE_MAX, PARTNER_CODE_RE, isValidEmail, normalizeTaxCode } from "@/lib/partners/partner-fields";
 
 // Validation messages are stored as translation keys (resolved against the
@@ -155,6 +157,17 @@ export const folderCreateSchema = z
     message: "folderPlaceRequired",
     path: ["name"],
   });
+
+/** C6: several files of one zone + partner behind one link (0053). */
+export const shareBundleCreateSchema = z.object({
+  name: z.string().trim().min(1, "bundleName").max(BUNDLE_NAME_MAX, "bundleName"),
+  days: z.coerce.number().refine(isShareDays, "shareDays"),
+  document_ids: z
+    .array(z.string().uuid("bundleFiles"))
+    .min(1, "bundleFiles")
+    .max(BUNDLE_MAX_FILES, "bundleFiles")
+    .refine((ids) => new Set(ids).size === ids.length, "bundleFiles"),
+});
 
 export const folderRenameSchema = z.object({
   id: z.string().uuid(),

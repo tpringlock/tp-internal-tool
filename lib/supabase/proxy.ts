@@ -8,8 +8,10 @@ const PUBLIC_PREFIXES = [
   "/login",
   "/forgot-password",
   "/reset-password",
-  "/share", // public client share viewer
-  "/api/share", // public share file stream
+  "/share", // public client share viewer (older long-token links)
+  "/api/share", // public share file stream (older long-token links)
+  "/s", // short share links (C4): page + preview image
+  "/api/s", // short share links: file stream
   "/auth", // email-link callbacks
   "/robots.txt", // app/robots.ts (disallow all); crawlers are signed out
 ];

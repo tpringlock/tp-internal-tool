@@ -186,25 +186,26 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 ### C4. Share link mang nhận diện TP
 
 - [x] Làm bản mẫu giao diện (https://claude.ai/artifact/Ks5dvPVNpC9Vyi2ewegucg) + thiết kế `docs/thiet-ke-c4-c6-share.md` → **(anh)** duyệt.
-- [x] Migration nháp 0053 (`supabase/drafts/`): `short_code` cho link share + bộ chia sẻ (chạy thử trên Postgres cục bộ).
-- [ ] Route `/s/[code]`. Link `/share/...` cũ vẫn mở được.
-- [ ] `generateMetadata` (tiêu đề = tên file/folder, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro).
-- [ ] Trang share:
+- [x] Migration 0053 (`supabase/migrations/0053_share_short_links_bundles.sql`, đã duyệt 09/12/2026, **chưa apply**): `short_code` cho link share + bộ chia sẻ (chạy thử trên Postgres cục bộ).
+- [x] Route `/s/[code]` + `/api/s/[code]`. Link `/share/...` cũ vẫn mở được, dùng giao diện mới.
+- [x] `generateMetadata` (tiêu đề = tên file/bộ/đối tác, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro trong `assets/fonts/`). `robots.txt` cho phép `/s/` để Zalo/Facebook đọc được ảnh xem trước.
+- [x] Trang share:
   - header logo + tên công ty;
   - slogan "Xây giá trị. Dựng niềm tin";
-  - ảnh tạm `public/share/hero-1..3.jpg`;
-  - số liệu (13 năm, 1000+ công trình, 80+ nhân viên, 300+ khách hàng);
-  - footer lấy từ Hồ sơ công ty.
-- [ ] Không ghi log truy cập khi Zalo hay Facebook tự mở link để tạo ảnh xem trước.
-- [ ] Màn hình 375px không có cuộn ngang.
+  - ảnh tạm `public/share-hero/hero-1..3.jpg` (anh chép ảnh thật đè lên đúng tên file);
+  - số liệu (13 năm, 1000+ công trình, 80+ nhân viên, 300+ khách hàng; sửa ở `lib/documents/share-brand.ts`);
+  - footer lấy từ Hồ sơ công ty (`public_company_contact()`).
+- [x] Không ghi log truy cập khi Zalo hay Facebook tự mở link để tạo ảnh xem trước (`lib/documents/share-bots.ts`).
+- [ ] Thử trên dev-internal sau khi apply 0053: màn hình 375px không có cuộn ngang, dán link vào Zalo thấy tiêu đề + ảnh.
+- [ ] **(anh)** Điền email, website, Zalo ở `/admin/company` (sau khi 0051 lên production).
 
 ### C6. Share nhiều file
 
-- [ ] Bảng bộ chia sẻ + danh sách file trong bộ + RLS (nằm trong 0053).
-- [ ] Bảng hồ sơ có ô chọn nhiều → "Chia sẻ các file đã chọn". Chỉ được chọn file trong **cùng một đối tác**.
-- [ ] Đặt tên bộ chia sẻ, thời hạn, thu hồi. Admin xem được danh sách các bộ chia sẻ.
-- [ ] Trang share bộ file dùng giao diện C4. File bị xóa thì tự biến mất khỏi bộ.
-- [ ] Test: chọn file của hai đối tác khác nhau bị chặn, link đã thu hồi không mở được.
+- [x] Bảng bộ chia sẻ + danh sách file trong bộ + RLS (nằm trong 0053).
+- [x] Bảng hồ sơ (trang folder, trang đối tác, Hành chính) có ô chọn nhiều → "Chia sẻ các file đã chọn". Chỉ được chọn file trong **cùng một đối tác**.
+- [x] Đặt tên bộ chia sẻ, thời hạn, thu hồi (tab "Chia sẻ" của đối tác, trang chi tiết file). Admin xem mọi link ở `/admin/shares`.
+- [x] Trang share bộ file dùng giao diện C4. File bị xóa thì tự biến mất khỏi bộ.
+- [ ] Test trên dev-internal: chọn file của hai đối tác khác nhau bị chặn (đã test ở DB cục bộ), link đã thu hồi không mở được.
 
 ### F1. Hòm thư góp ý, báo lỗi, ticket
 
