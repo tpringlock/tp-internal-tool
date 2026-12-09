@@ -185,8 +185,8 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### C4. Share link mang nhận diện TP
 
-- [ ] Làm bản mẫu giao diện → **(anh)** duyệt.
-- [ ] Migration 0053: `short_code` cho link share.
+- [x] Làm bản mẫu giao diện (https://claude.ai/artifact/Ks5dvPVNpC9Vyi2ewegucg) + thiết kế `docs/thiet-ke-c4-c6-share.md` → **(anh)** duyệt.
+- [x] Migration nháp 0053 (`supabase/drafts/`): `short_code` cho link share + bộ chia sẻ (chạy thử trên Postgres cục bộ).
 - [ ] Route `/s/[code]`. Link `/share/...` cũ vẫn mở được.
 - [ ] `generateMetadata` (tiêu đề = tên file/folder, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro).
 - [ ] Trang share:
