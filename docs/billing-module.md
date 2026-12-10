@@ -145,6 +145,12 @@ Migration (tạo file mới, không sửa file cũ):
 | `0032_billing_demo_and_decimal.sql` | `is_demo`, unique (`misa_kho`, `is_demo`), `total_amount numeric(20,4)`, trigger chặn xác nhận hợp đồng giả định. |
 | `0033`–`0037` | GĐ1: role "Chỉ xem", file MISA theo tháng, bảng giá phẳng, cutover (xem `docs/billing-gd1-trien-khai.md`). |
 | `0038_billing_hstt.sql` | GĐ3, chỉ thêm bảng: `company_profile` (Bên B, 1 dòng, chỉ admin sửa), `billing_customers` (Bên A), `billing_contract_hstt` (1:1 hợp đồng, bảng phụ để không đổi `billing_contracts`), `billing_transport_prices`, `billing_contract_advances`, `billing_period_inputs` / `_transport` / `_deductions`. RLS: đọc `is_billing_viewer`, ghi `is_billing_user`. Quay lại: `supabase/revert/0038_billing_hstt.revert.sql`. |
+| `0044_billing_period_lock.sql` | Khóa dữ liệu kỳ HSTT ở DB khi kỳ đã có bản tính xác nhận (trước đó chỉ khóa ở server action). |
+| `0045_billing_calc_integrity.sql` | DB không tin số tiền được gửi lên khi xác nhận: chặn sửa `total_amount` / `result` / `contract_snapshot` của bản nháp qua API. |
+| `0046_billing_period_payments.sql` | Biên bản xác nhận công nợ: số / ngày hóa đơn của kỳ, bảng `billing_period_payments` (từng lần thanh toán; `paid_in_period` = tổng). |
+| `0047_billing_debt_history.sql` | `billing_debt_history`: hóa đơn và thanh toán trước khi dùng web, nhập ở tab HSTT hợp đồng. |
+| `0048_billing_voucher_dates.sql` | A7 + A2 + A3: `date_basis` + `voucher_overrides` trên bản tính, bảng `billing_voucher_overrides` (trigger khóa kỳ đã xác nhận), `count_delivery_day` / `count_return_day` trên hợp đồng và bản tính. Quy tắc: `docs/billing-rules.md` mục 7a. |
+| `0049_billing_hstt_range_exports.sql` | A4: `billing_hstt_exports.kind` (`period` / `range`) + `period_from` / `period_to`; tháng và nợ cuối kỳ để trống với `range`. |
 | `0050_partners.sql` | B2–B4: `clients` thành danh mục đối tác (thêm cột Bên A, vai trò KH/NCC, quan hệ), Bên A chuyển sang `billing_contract_hstt.client_id`, `billing_customers` khóa ghi (giữ `client_id` = đối tác đã chuyển sang), kế toán sửa được đối tác/dự án, `projects.address`, `billing_contracts.project_id`, RPC `partners_import`. Kiểm tra: `supabase/revert/check-partners-migration.sql`; backup: `backup-partners.sql`; quay lại: `0050_partners.revert.sql`. |
 | `0039_billing_hstt_seed_vietpanel.sql` | Seed TP + Việt Panel từ HSTT T08/2026 (nợ ban đầu 2.906.447.532 cuối 08/2026). |
 | `0041_billing_hstt_templates.sql` | GĐ4, chỉ thêm: `billing_hstt_templates`, `billing_hstt_template_versions` (không sửa; bản đang dùng = số phiên bản lớn nhất; `reused_from` cho "Dùng lại phiên bản này"), `billing_contract_hstt_templates` (bảng phụ, không có dòng = mẫu chuẩn), `billing_hstt_exports` (log tải HSTT, giữ lại khi xóa hợp đồng), RPC `billing_add_hstt_template_version`, bucket **`billing-templates`** (private, 2MB). RLS: đọc Chỉ xem; quản lý mẫu: admin; gán: kế toán + admin. Quay lại: `supabase/revert/0041_billing_hstt_templates.revert.sql`. |
@@ -152,7 +158,7 @@ Migration (tạo file mới, không sửa file cũ):
 
 Không cần biến môi trường mới: dùng `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` sẵn có. `exceljs` chạy ở runtime Node (server action, route `/api/billing/calculations/[id]/xlsx`).
 
-> ⚠ **`.env.local` hiện trỏ tới project PRODUCTION `surnokungqebqzzlyrsz`** (không có database dev riêng). `npm run dev` trên localhost ghi thẳng vào dữ liệu thật; các script seed cũng vậy.
+> ⚠ **`.env.local` hiện trỏ tới project PRODUCTION `surnokungqebqzzlyrsz`**. `npm run dev` trên localhost ghi thẳng vào dữ liệu thật; các script seed cũng vậy. Thử thao tác ghi thì dùng database dev + dev-internal.ringlocktp.vn (E0, `docs/moi-truong-dev.md`).
 
 `supabase/revert/0032_billing_demo_and_decimal.revert.sql` là bản revert **chỉ để dự phòng**, không phải migration (nằm ngoài `migrations/` để `db push` không chạy). **Không chạy** khi chỉ muốn dọn dữ liệu giả định: code hiện tại cần schema của 0032. `supabase/revert/check-real-contracts.sql` in số lượng + MD5 của hợp đồng thật để so trước/sau khi seed hoặc dọn.
 

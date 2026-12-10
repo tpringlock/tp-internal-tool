@@ -117,7 +117,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
   - Việt Panel 806.342.923đ / 800.796.900đ: test golden qua.
 - [x] tsc, lint, test, build.
 - [x] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` (PR #14, 07/12/2026) → kiểm tra trang thật (chỉ đọc).
-- [ ] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày).
+- [x] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày; `billing-rules.md` mục 7a, 7b).
 
 ---
 
@@ -138,7 +138,8 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 - [x] B3: nhập sheet NHA_CUNG_CAP (chọn sheet khi nhập, cùng mã = cùng đối tác), lọc và hiện quan hệ với TP ở danh sách. Thanh bên Tài liệu tạm chỉ liệt kê khách hàng (NCC đã có tài liệu vẫn hiện) cho tới C2.
 - [x] B4: gắn hợp đồng bill với công trình (ô Công trình ở form hợp đồng, nhập sheet CONG_TRINH theo Mã kho MISA), công trình trên trang đối tác (thêm, sửa, địa chỉ, hợp đồng của từng công trình), xuất sheet CONG_TRINH.
 - [x] Test: nhập Excel, ghép dữ liệu, xuất/nhập lại, quyền (`lib/partners/*.test.ts`, `lib/auth/partner-guards.test.ts`).
-- [ ] Chạy 0050 trên DB dev, `check-partners-migration.sql`, thử bằng tài khoản manager / kế toán / Chỉ xem / employee, tải lại HSTT Việt Panel so với bản trước.
+- [x] Chạy 0050 trên DB dev, `check-partners-migration.sql` (10/12/2026: `bena_field_diffs` rỗng, không hợp đồng nào thiếu Bên A).
+- [ ] **(anh)** Trên dev-internal: thử bằng tài khoản manager / kế toán / Chỉ xem / employee, tải lại HSTT Việt Panel so với bản trước.
 
 ### C1. Thêm loại file
 
@@ -157,9 +158,11 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### Kiểm tra và đưa lên (bản 2)
 
-- [ ] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev → test trên dev-internal.
-- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt.
-- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+- [x] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev.
+- [ ] **(anh)** Test trên dev-internal.
+- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt. Các bước: `docs/trien-khai-dot1-ban2-3.md` (bản 2 và bản 3 lên cùng một lần).
+- [x] tsc, lint, test, build. PR → `dev` (#16–#19).
+- [ ] PR `dev` → `main`.
 
 ---
 
@@ -218,14 +221,16 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### Kiểm tra và đưa lên (bản 3)
 
-- [ ] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev → test trên dev-internal.
-- [ ] **(anh)** Apply production. Kiểm tra trang thật (chỉ đọc).
-- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+- [x] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev (`check-document-folders.sql` sạch, 10/12/2026).
+- [ ] **(anh)** Test trên dev-internal.
+- [ ] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md`. Kiểm tra trang thật (chỉ đọc).
+- [x] tsc, lint, test, build. PR → `dev` (#20–#22).
+- [ ] PR `dev` → `main`.
 
 ---
 
 ## Kết thúc đợt 1
 
-- [ ] Cập nhật `CLAUDE.md` (mô hình dữ liệu, trạng thái đợt 1) và `docs/billing-module.md`.
+- [x] Cập nhật `CLAUDE.md` (mô hình dữ liệu, trạng thái đợt 1) và `docs/billing-module.md`.
 - [ ] Tóm tắt cho anh: file đã sửa, guard đã thêm, lệnh kiểm tra đã chạy, việc còn lại.
 - [ ] **(anh)** Demo với giám đốc.
