@@ -209,8 +209,8 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### F1. Hòm thư góp ý, báo lỗi, ticket
 
-- [ ] Thiết kế ngắn → **(anh)** duyệt.
-- [ ] Migration 0054: ticket, bình luận, ảnh đính kèm + RLS.
+- [x] Thiết kế ngắn `docs/thiet-ke-f1-gop-y.md` → **(anh)** duyệt.
+- [x] Migration nháp 0054 (`supabase/drafts/`): ticket, bình luận, ảnh đính kèm + RLS (chạy thử trên Postgres cục bộ).
 - [ ] Nút "Góp ý / Báo lỗi" trên thanh đầu trang: tự lấy trang đang mở, đính kèm ảnh chụp màn hình.
 - [ ] Trang "Ticket của tôi". Trang admin: lọc, phân người xử lý, đổi trạng thái, bình luận.
 - [ ] Test quyền: người tạo chỉ xem được ticket của mình, admin xem tất cả.
