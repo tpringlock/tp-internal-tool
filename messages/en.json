@@ -1246,7 +1246,19 @@
     "siteHint": "The partner's site this contract belongs to. Add sites on the Partners page.",
     "noSite": "No site linked",
     "noSiteMatch": "No matching site.",
-    "siteLabel": "Site:"
+    "siteLabel": "Site:",
+    "checksTitle": "To check ({count})",
+    "checksHint": "Reminders only, confirming is not blocked. Same rules as the Alerts page, for this contract's warehouse in the period.",
+    "checksNone": "Nothing to check for this contract in the period.",
+    "checksWarnings": "Calculation warnings ({count})",
+    "checksMisa": "Codes / names different from MISA",
+    "checksMissing": "This calculation was made before the To check list: only its calculation warnings exist. Recalculate to see everything.",
+    "checksOpenAlerts": "Open the Alerts page",
+    "checksMore": "{count} more, see them all on the Alerts page.",
+    "confirmWithChecks": "{count} warnings still to check, confirm anyway?",
+    "precheckRunning": "Checking the period's MISA data…",
+    "precheckFailed": "Could not check beforehand: {message}",
+    "precheckMissingPrice": "{count} codes have no price: Calculate will stop. Add a price (0 is fine) before calculating."
   },
   "BillingFiles": {
     "title": "MISA source files by month",

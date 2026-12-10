@@ -89,3 +89,28 @@ export function filterAlerts(alerts: readonly BillingAlert[], f: AlertFilter): B
       (!f.q || matchesSearch([a.kho, a.khoName, a.contractLabel, a.maVt, a.tenVt], f.q)),
   );
 }
+
+/**
+ * A5: a calculation's checks in the order the "Cần kiểm tra" panel shows
+ * them. Missing prices first (the calculation stops on them), then stock
+ * going negative in the period, MISA codes / names; stock already negative
+ * at the period start is listed apart (often an old MISA balance).
+ */
+export function groupCalcChecks(checks: readonly BillingAlert[]): {
+  missingPrice: BillingAlert[];
+  negativeNew: BillingAlert[];
+  negativeOpening: BillingAlert[];
+  misa: BillingAlert[];
+} {
+  return {
+    missingPrice: checks.filter((a) => a.kind === "missing_price"),
+    negativeNew: checks.filter((a) => alertCategory(a) === "negative_new"),
+    negativeOpening: checks.filter(isOpeningNegative),
+    misa: checks.filter((a) => a.kind === "not_in_misa" || a.kind === "name_mismatch"),
+  };
+}
+
+/** How many things the accountant should look at before confirming (stock negative from the start not counted). */
+export function attentionCount(checks: readonly BillingAlert[] | undefined, warnings: readonly string[]): number {
+  return (checks ?? []).filter((a) => !isOpeningNegative(a)).length + warnings.length;
+}

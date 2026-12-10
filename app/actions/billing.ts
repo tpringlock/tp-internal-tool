@@ -39,8 +39,14 @@ import {
 } from "@/lib/billing/server";
 import { compareContracts, type CompareSummary } from "@/lib/billing/compare";
 import { formatVnDate } from "@/lib/billing/dates";
+import { contractChecks } from "@/lib/billing/calc-checks";
+import { contractLabel } from "@/lib/billing/queries";
+import { buildMisaCatalog, mergeMisaCatalogs } from "@/lib/billing/misa-catalog";
+import { loadActiveCatalog } from "@/lib/billing/month-files-server";
+import type { BillingAlert } from "@/lib/billing/alert-list";
+import type { Ledger } from "@/lib/billing/types";
 import type { ContractConfig, Period } from "@/lib/billing/types";
-import type { BillingContract } from "@/lib/db/types";
+import type { BillingContract, BillingPriceLine } from "@/lib/db/types";
 import { SHOW_DEMO_COOKIE } from "@/lib/billing/queries";
 import type { FormState } from "@/app/actions/auth";
 import { thrownError, userError } from "@/lib/errors/user-error-server";
@@ -109,6 +115,132 @@ export interface ComputeState extends FormState {
   contractId?: string;
 }
 
+type CalcUpload = { id: string; storage_path: string; file_name: string };
+
+/** What a calculation runs on, resolved from the calculate form. */
+interface ComputeInput {
+  contract: BillingContract;
+  lines: BillingPriceLine[];
+  config: ContractConfig;
+  period: Period;
+  month: string | null;
+  uploads: CalcUpload[];
+  fileWarnings: string[];
+  source: "months" | "files";
+}
+
+/**
+ * Read the calculate form: contract (with its price rows), period (preset +
+ * month, or a custom range) and the MISA files (the ACTIVE month file of
+ * every month the period touches, plus the month after it for late-posted
+ * vouchers; or hand-picked legacy files). Returns a ComputeState to show when
+ * something is missing. Shared by computeRent and precheckRent.
+ */
+async function resolveComputeInput(
+  supabase: SupabaseServer,
+  formData: FormData,
+): Promise<{ input: ComputeInput } | { state: ComputeState }> {
+  const t = await getTranslations("Billing");
+  const mode = formData.get("mode") === "range" ? "range" : "preset";
+  const parsed = computeRentSchema.safeParse({
+    mode,
+    contract_id: formData.get("contract_id"),
+    source: formData.get("source") === "files" ? "files" : "months",
+    start_day: formData.get("start_day"),
+    months: formData.get("months"),
+    month: formData.get("month"),
+    date_from: formData.get("date_from"),
+    date_to: formData.get("date_to"),
+    upload_ids: formData.getAll("upload_ids").map(String),
+  });
+  if (!parsed.success) {
+    const tv = await getTranslations("Validation");
+    return { state: { fieldErrors: translateFieldErrors(tv, parsed.error) } };
+  }
+  const input = parsed.data;
+  const contractId = input.contract_id;
+
+  const loaded = await loadContract(supabase, contractId);
+  if (!loaded) return { state: { error: t("errContractNotFound") } };
+  const { contract, config, lines } = loaded;
+  // Rows printed as one HSTT line disagree on price/unit: stop, say why.
+  if (!config) return { state: { error: loaded.configError, contractId } };
+  if (config.items.length === 0) return { state: { error: t("errNoItems"), contractId } };
+
+  let period: Period;
+  let month: string | null;
+  try {
+    if (input.mode === "preset") {
+      ({ period, periodMonth: month } = presetPeriodFor(
+        { start_day: input.start_day, months: input.months },
+        input.month,
+        contract,
+      ));
+    } else {
+      period = { from: input.date_from, to: input.date_to };
+      month = matchContractMonth(period, contract);
+    }
+  } catch (e) {
+    return { state: { error: await thrownError(e, t("errComputeFailed")) } };
+  }
+
+  let uploads: CalcUpload[];
+  const fileWarnings: string[] = [];
+  if (input.source === "months") {
+    let pick;
+    try {
+      // The months next to the period too: a voucher dated in the period may
+      // be posted (and listed by MISA) in the month after it (A7).
+      const months = [...monthsCovering(period), ...lagMonths(period, MAX_DATE_LAG_DAYS)];
+      pick = pickMonthFilesWithLag(period, await loadActiveMonthUploads(supabase, months), MAX_DATE_LAG_DAYS);
+    } catch (e) {
+      // loadActiveMonthUploads rethrows database errors: never shown as is.
+      return { state: { error: await thrownError(e) } };
+    }
+    if (pick.error) return { state: { error: pick.error, contractId } };
+    if (pick.lagWarning) fileWarnings.push(pick.lagWarning);
+    uploads = pick.files.map((f) => ({ id: f.upload_id, storage_path: f.storage_path, file_name: f.file_name }));
+  } else {
+    const { data } = await supabase
+      .from("billing_misa_uploads")
+      .select("id, storage_path, file_name, file_from")
+      .in("id", input.upload_ids);
+    if (!data || data.length !== input.upload_ids.length) {
+      return { state: { error: t("errUploadNotFound") } };
+    }
+    uploads = [...data].sort((a, b) => (a.file_from < b.file_from ? -1 : 1));
+  }
+
+  return { input: { contract, lines, config, period, month, uploads, fileWarnings, source: input.source } };
+}
+
+/**
+ * A5: the contract's alert-center checks for the calculation (calc-checks.ts),
+ * against the MISA catalog of the active month files completed with the
+ * calculation's own files (as /billing/alerts). Missing prices are left out:
+ * they stop the calculation and are reported by findUnknownCodes. Reminders
+ * only, so a failure here never stops the calculation: no checks then.
+ */
+async function checksFor(
+  supabase: SupabaseServer,
+  ledger: Ledger,
+  args: { contract: BillingContract; lines: BillingPriceLine[]; period: Period },
+): Promise<BillingAlert[] | undefined> {
+  try {
+    const active = await loadActiveCatalog(supabase, { fill: false });
+    const own = buildMisaCatalog(ledger);
+    return contractChecks({
+      ledger,
+      period: args.period,
+      catalog: active.catalog ? mergeMisaCatalogs([own, active.catalog]) : own,
+      contract: { contract: args.contract, label: contractLabel(args.contract), lines: args.lines },
+    }).filter((a) => a.kind !== "missing_price");
+  } catch (e) {
+    console.error("[billing] checks failed", e);
+    return undefined;
+  }
+}
+
 /**
  * Calculate equipment rent for a contract over a preset period ("mẫu kỳ" +
  * month) or a custom date range, save it as a draft and open it. The MISA
@@ -125,88 +257,19 @@ export async function computeRent(
   formData: FormData,
 ): Promise<ComputeState> {
   const user = await requireBillingUser();
-  const t = await getTranslations("Billing");
-
-  const mode = formData.get("mode") === "range" ? "range" : "preset";
-  const parsed = computeRentSchema.safeParse({
-    mode,
-    contract_id: formData.get("contract_id"),
-    source: formData.get("source") === "files" ? "files" : "months",
-    start_day: formData.get("start_day"),
-    months: formData.get("months"),
-    month: formData.get("month"),
-    date_from: formData.get("date_from"),
-    date_to: formData.get("date_to"),
-    upload_ids: formData.getAll("upload_ids").map(String),
-  });
-  if (!parsed.success) {
-    const tv = await getTranslations("Validation");
-    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
-  }
-  const input = parsed.data;
-  const contractId = input.contract_id;
-
   const supabase = await createClient();
-  const loaded = await loadContract(supabase, contractId);
-  if (!loaded) return { error: t("errContractNotFound") };
-  const { contract, config } = loaded;
-  // Rows printed as one HSTT line disagree on price/unit: stop, say why.
-  if (!config) return { error: loaded.configError, contractId };
-  if (config.items.length === 0) {
-    return { error: t("errNoItems"), contractId };
-  }
-
-  let period: Period;
-  let month: string | null;
-  try {
-    if (input.mode === "preset") {
-      ({ period, periodMonth: month } = presetPeriodFor(
-        { start_day: input.start_day, months: input.months },
-        input.month,
-        contract,
-      ));
-    } else {
-      period = { from: input.date_from, to: input.date_to };
-      month = matchContractMonth(period, contract);
-    }
-  } catch (e) {
-    return { error: await thrownError(e, t("errComputeFailed")) };
-  }
-
-  let uploads: CalcUpload[];
-  const fileWarnings: string[] = [];
-  if (input.source === "months") {
-    let pick;
-    try {
-      // The months next to the period too: a voucher dated in the period may
-      // be posted (and listed by MISA) in the month after it (A7).
-      const months = [...monthsCovering(period), ...lagMonths(period, MAX_DATE_LAG_DAYS)];
-      pick = pickMonthFilesWithLag(period, await loadActiveMonthUploads(supabase, months), MAX_DATE_LAG_DAYS);
-    } catch (e) {
-      // loadActiveMonthUploads rethrows database errors: never shown as is.
-      return { error: await thrownError(e) };
-    }
-    if (pick.error) return { error: pick.error, contractId };
-    if (pick.lagWarning) fileWarnings.push(pick.lagWarning);
-    uploads = pick.files.map((f) => ({ id: f.upload_id, storage_path: f.storage_path, file_name: f.file_name }));
-  } else {
-    const { data } = await supabase
-      .from("billing_misa_uploads")
-      .select("id, storage_path, file_name, file_from")
-      .in("id", input.upload_ids);
-    if (!data || data.length !== input.upload_ids.length) {
-      return { error: t("errUploadNotFound") };
-    }
-    uploads = [...data].sort((a, b) => (a.file_from < b.file_from ? -1 : 1));
-  }
+  const resolved = await resolveComputeInput(supabase, formData);
+  if ("state" in resolved) return resolved.state;
+  const { input } = resolved;
 
   const saved = await computeAndSave(supabase, user.id, {
-    contract,
-    config,
-    period,
-    month,
-    uploads,
-    fileWarnings,
+    contract: input.contract,
+    lines: input.lines,
+    config: input.config,
+    period: input.period,
+    month: input.month,
+    uploads: input.uploads,
+    fileWarnings: input.fileWarnings,
     logMetadata: { source: input.source },
   });
   if (!("id" in saved)) return saved;
@@ -214,7 +277,44 @@ export async function computeRent(
   redirect(`/billing/calculations/${saved.id}`);
 }
 
-type CalcUpload = { id: string; storage_path: string; file_name: string };
+/** Result of checking a calculation before running it (A5). */
+export interface PrecheckState {
+  /** Same key the form sent, so a late answer for an older choice is ignored. */
+  key: string;
+  error?: string;
+  /** Codes with stock or movements and no price: the calculation will stop. */
+  unknownCodes?: UnknownCode[];
+  contractId?: string;
+  /** The contract's alert-center checks over the period. */
+  checks?: BillingAlert[];
+}
+
+/**
+ * A5: check a calculation before the accountant presses "Tính": read the same
+ * MISA files, list the codes without a price (the calculation would stop) and
+ * the contract's other alerts (negative stock in the period, codes / names
+ * not matching MISA). Reads only, saves nothing.
+ */
+export async function precheckRent(key: string, formData: FormData): Promise<PrecheckState> {
+  await requireBillingUser();
+  const t = await getTranslations("Billing");
+  const supabase = await createClient();
+  const resolved = await resolveComputeInput(supabase, formData);
+  if ("state" in resolved) {
+    return { key, error: resolved.state.error ?? t("errComputeFailed"), contractId: resolved.state.contractId };
+  }
+  const { input } = resolved;
+  try {
+    const ledger = await loadMergedLedger(input.uploads);
+    const unknownCodes = findUnknownCodes(ledger, input.config, input.period);
+    const checks = await checksFor(supabase, ledger, input);
+    return { key, unknownCodes, checks: checks ?? [], contractId: input.contract.id };
+  } catch (e) {
+    return { key, error: await thrownError(e, t("errComputeFailed")), contractId: input.contract.id };
+  }
+}
+
+
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
 /**
@@ -229,6 +329,8 @@ async function computeAndSave(
   userId: string,
   args: {
     contract: BillingContract;
+    /** The contract's price rows, for the A5 checks. */
+    lines: BillingPriceLine[];
     config: ContractConfig;
     period: Period;
     month: string | null;
@@ -273,6 +375,9 @@ async function computeAndSave(
     result.totalAmount = Number(amountForDb(result.totalAmount));
     // Surface file-level warnings for this warehouse next to the engine's own.
     result.warnings.unshift(...args.fileWarnings, ...warningsForWarehouse(ledger.warnings, contract.misa_kho));
+    // A5: what the accountant should look at before confirming.
+    const checks = await checksFor(supabase, ledger, { contract, lines: args.lines, period });
+    if (checks) result.checks = checks;
   } catch (e) {
     // BillingError / MisaParseError / merge errors carry a Vietnamese message
     // meant for the user; anything else (Storage download, runtime) is logged
@@ -477,6 +582,7 @@ async function recomputeFrom(
   if (!ups || ups.length !== calc.upload_ids.length) return { error: t("errUploadNotFound") };
   return computeAndSave(supabase, userId, {
     contract: loaded.contract,
+    lines: loaded.lines,
     config: loaded.config,
     period: { from: calc.period_from, to: calc.period_to },
     month: calc.period_month,

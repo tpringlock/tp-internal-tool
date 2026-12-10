@@ -15,8 +15,8 @@ Engine tính **tiền thuê thiết bị** (mục I của BB đối chiếu giá
 
 | Trang | Nội dung |
 |---|---|
-| `/billing` | Tính tiền thuê (GĐ2): chọn hợp đồng + **mẫu kỳ** + tháng kết thúc kỳ, hoặc **khoảng ngày**. Hệ thống **tự lấy bản đang dùng của các file tháng phủ kỳ** (`pickMonthFiles` → `mergeLedgers`) và liệt kê trước khi tính; thiếu tháng thì báo "Thiếu file tháng MM/YYYY" và không cho tính. File cũ nhiều tháng chỉ còn ở mục **Dự phòng**. Bấm Tính → tự lưu **bản nháp** và mở trang kết quả. |
-| `/billing/calculations/[id]` | Cảnh báo, tổng hợp theo thiết bị, chi tiết từng phiếu (cột Diễn giải = `explain`). Tải Excel · Xác nhận · Xóa nháp · Hủy xác nhận (admin). |
+| `/billing` | Tính tiền thuê (GĐ2): chọn hợp đồng + **mẫu kỳ** + tháng kết thúc kỳ, hoặc **khoảng ngày**. Hệ thống **tự lấy bản đang dùng của các file tháng phủ kỳ** (`pickMonthFiles` → `mergeLedgers`) và liệt kê trước khi tính; thiếu tháng thì báo "Thiếu file tháng MM/YYYY" và không cho tính. File cũ nhiều tháng chỉ còn ở mục **Dự phòng**. Bấm Tính → tự lưu **bản nháp** và mở trang kết quả. **Kiểm tra trước (A5):** chọn xong hợp đồng + kỳ, màn tính tự đọc các file MISA đó (`precheckRent`, chỉ đọc) và báo mã chưa có đơn giá (bấm Tính sẽ dừng; nút thêm mã vào bảng giá) cùng các điểm "Cần kiểm tra". |
+| `/billing/calculations/[id]` | Cảnh báo, tổng hợp theo thiết bị, chi tiết từng phiếu (cột Diễn giải = `explain`). Tải Excel · Xác nhận · Xóa nháp · Hủy xác nhận (admin). **Cần kiểm tra (A5):** cảnh báo khi tính (phiếu lệch ngày quá 14 ngày, file) + cảnh báo của trung tâm cảnh báo cho riêng kho hợp đồng trong kỳ (âm mới trong kỳ, mã/tên khác MISA; âm sẵn từ đầu kỳ thu gọn), lưu ở `result.checks` lúc tính. Chỉ nhắc: Xác nhận không bị chặn, hộp xác nhận ghi "Còn N cảnh báo cần kiểm tra, vẫn xác nhận?". Bản tính trước A5 không có `checks`. |
 | `/billing/history` | Lịch sử, lọc theo hợp đồng / trạng thái / loại (kỳ HSTT hay khoảng ngày). |
 | `/billing/uploads` | File MISA đã tải (kỳ dữ liệu, bản 13/16 cột, cảnh báo). |
 | `/billing/contracts`, `/billing/contracts/[id]` | Hợp đồng, đơn giá theo ngày, mã MISA gộp vào từng dòng, mã không tính tiền, ngày miễn tính riêng. Mã chưa khai báo khi tính → link "Thêm các mã này vào hợp đồng". |
@@ -61,6 +61,7 @@ file .xlsx MISA ──parseMisaLedger──▶ Ledger ──(mergeLedgers nếu 
 | `contracts/vietpanel-senci.ts` | Hợp đồng mẫu (seed 0029, dữ liệu test). |
 | `contract-config.ts` | Hàng DB → `ContractConfig`, tách/kiểm tra danh sách mã (dùng được ở client). |
 | `ledger-checks.ts` | `findUnknownCodes`, `warningsForWarehouse` (server, vì import parser/exceljs). |
+| `calc-checks.ts` | **A5:** `contractChecks` = `buildAlerts` của trung tâm cảnh báo cho 1 hợp đồng (theo ngày chứng từ, không áp sửa tay), lọc kho của hợp đồng. Nhóm/đếm cho giao diện: `groupCalcChecks`, `attentionCount` (`alert-list.ts`, client-safe). `billing-verify-recalc` không so `checks` (phụ thuộc danh mục MISA lúc tính). |
 | `periods.ts`, `amounts.ts` | Kỳ/tháng, gợi ý file phủ kỳ; làm tròn 4 số lẻ, phát hiện số lượng lẻ. |
 | `server.ts`, `queries.ts` | Đọc file từ Storage, nạp hợp đồng/hợp đồng giả định, truy vấn dùng chung (server-only). |
 | `compare.ts` | Tính mọi hợp đồng giả định cho trang đối chiếu. |
