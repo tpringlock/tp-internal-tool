@@ -233,6 +233,62 @@ export type ShareBundleItem = {
   position: number;
 };
 
+export type FeedbackKind = "bug" | "idea" | "feature";
+export type FeedbackStatus = "new" | "in_progress" | "done" | "wont_do";
+export type FeedbackModule = "documents" | "academy" | "billing" | "partners" | "admin" | "other";
+
+/** F1 feedback / bug report ticket (0054). */
+export type FeedbackTicket = {
+  id: string;
+  /** Short number shown as #12. */
+  number: number;
+  kind: FeedbackKind;
+  title: string;
+  description: string;
+  module: FeedbackModule;
+  /** Path + query of the page it was sent from. */
+  page_url: string | null;
+  /** Browser details: user agent, viewport, app version. */
+  context: Record<string, unknown>;
+  status: FeedbackStatus;
+  assignee_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  /** Last comment or event (server-managed). */
+  last_activity_at: string;
+  /** When the creator last opened the thread (trigger sets it to now()). */
+  creator_seen_at: string;
+};
+
+/** comment: written by a person; status / assign: written by the trigger. */
+export type FeedbackCommentKind = "comment" | "status" | "assign";
+
+export type FeedbackComment = {
+  id: string;
+  ticket_id: string;
+  author_id: string | null;
+  kind: FeedbackCommentKind;
+  body: string;
+  /** status: { from, to } statuses; assign: { from, to } user ids. */
+  meta: Record<string, unknown>;
+  created_at: string;
+};
+
+export type FeedbackAttachment = {
+  id: string;
+  ticket_id: string;
+  /** Null: attached to the ticket itself. */
+  comment_id: string | null;
+  storage_path: string;
+  file_name: string;
+  mime_type: "image/png" | "image/jpeg" | "image/webp";
+  file_size: number;
+  uploaded_by: string;
+  created_at: string;
+};
+
 export type Course = {
   id: string;
   title: string;
@@ -996,6 +1052,29 @@ export interface Database {
         Partial<Pick<ShareBundle, "revoked_at">>
       >;
       share_bundle_items: Table<ShareBundleItem, Record<string, never>, Record<string, never>>;
+      feedback_tickets: Table<
+        FeedbackTicket,
+        Pick<FeedbackTicket, "kind" | "title" | "created_by"> &
+          Partial<Pick<FeedbackTicket, "description" | "module" | "page_url" | "context">>,
+        // Trigger feedback_tickets_guard decides who may change which field.
+        Partial<
+          Pick<
+            FeedbackTicket,
+            "kind" | "title" | "description" | "module" | "status" | "assignee_id" | "creator_seen_at"
+          >
+        >
+      >;
+      feedback_comments: Table<
+        FeedbackComment,
+        // People only write comments; status / assign rows come from the trigger.
+        Pick<FeedbackComment, "ticket_id" | "author_id" | "body">,
+        Record<string, never>
+      >;
+      feedback_attachments: Table<
+        FeedbackAttachment,
+        Insert<FeedbackAttachment, "id" | "created_at" | "comment_id">,
+        Record<string, never>
+      >;
       activity_log: Table<
         ActivityLog,
         Insert<ActivityLog, "id" | "created_at" | "metadata" | "entity_type" | "entity_id" | "ip" | "actor_user_id">,

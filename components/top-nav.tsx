@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BillingTour } from "@/components/billing-tour";
 import { UserMenu } from "@/components/user-menu";
+import { FeedbackButton } from "@/components/feedback/feedback-button";
 import { ModuleSwitcher } from "@/components/module-switcher";
 import { getModulesForRole, HOME_HREF } from "@/lib/app-modules";
 import { canViewBilling } from "@/lib/auth/roles";
@@ -10,20 +11,23 @@ import type { UserRole } from "@/lib/db/types";
 
 /**
  * App-wide header shared by every module: brand (logo + project name) and the
- * module switcher on the left, the account menu on the right. Full width so it
- * lines up with the full-bleed Documents workspace. On /billing pages a "?"
- * button opens the module's guided tours.
+ * module switcher on the left, the feedback button (F1) and the account menu
+ * on the right. Full width so it lines up with the full-bleed Documents
+ * workspace. On /billing pages a "?" button opens the module's guided tours.
  */
 export function TopNav({
   userId,
   fullName,
   email,
   role,
+  hasFeedbackUpdates,
 }: {
   userId: string;
   fullName: string;
   email: string | null;
   role: UserRole;
+  /** One of the user's tickets has a comment or status they have not seen. */
+  hasFeedbackUpdates: boolean;
 }) {
   const tc = useTranslations("Common");
   const tt = useTranslations("BillingTour");
@@ -76,6 +80,7 @@ export function TopNav({
               />
             </Suspense>
           )}
+          <FeedbackButton hasUpdates={hasFeedbackUpdates} />
           <UserMenu fullName={fullName} email={email} role={role} />
         </div>
       </div>

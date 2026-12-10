@@ -16,6 +16,8 @@ export const SHELL_NAMESPACES = [
   "AppModules",
   "Breadcrumb",
   "Profile",
+  // Header feedback button + dialog (F1) and the /feedback pages.
+  "Feedback",
 ] as const;
 
 export const MODULE_NAMESPACES = {

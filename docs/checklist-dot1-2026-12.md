@@ -209,11 +209,12 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### F1. Hòm thư góp ý, báo lỗi, ticket
 
-- [ ] Thiết kế ngắn → **(anh)** duyệt.
-- [ ] Migration 0054: ticket, bình luận, ảnh đính kèm + RLS.
-- [ ] Nút "Góp ý / Báo lỗi" trên thanh đầu trang: tự lấy trang đang mở, đính kèm ảnh chụp màn hình.
-- [ ] Trang "Ticket của tôi". Trang admin: lọc, phân người xử lý, đổi trạng thái, bình luận.
-- [ ] Test quyền: người tạo chỉ xem được ticket của mình, admin xem tất cả.
+- [x] Thiết kế ngắn `docs/thiet-ke-f1-gop-y.md` → **(anh)** duyệt (10/12/2026, theo các đề xuất ở mục 8).
+- [x] Migration 0054 (`supabase/migrations/0054_feedback_tickets.sql`): ticket, bình luận, ảnh đính kèm + RLS (chạy thử trên Postgres cục bộ).
+- [x] Nút "Góp ý" trên thanh đầu trang: tự lấy trang đang mở, dán / kéo thả / chọn ảnh chụp màn hình.
+- [x] Trang "Góp ý của tôi" (`/feedback`), trang ticket (`/feedback/<id>`). Trang admin `/admin/feedback`: lọc, phân người xử lý, đổi trạng thái, bình luận.
+- [x] Test quyền: người tạo chỉ xem được ticket của mình, người xử lý xem ticket được giao, admin xem tất cả (47 trường hợp trên Postgres cục bộ).
+- [ ] Thử trên dev-internal: gửi góp ý có ảnh, trả lời, giao người xử lý, đổi trạng thái, xem chấm "Có cập nhật".
 
 ### Kiểm tra và đưa lên (bản 3)
 
