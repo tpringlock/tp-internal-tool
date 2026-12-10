@@ -1,8 +1,8 @@
 # Thiết kế F1: hòm thư góp ý, báo lỗi, ticket
 
-Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục F1 (bản 3). **Chờ anh duyệt.**
+Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục F1 (bản 3). **Anh đã duyệt 10/12/2026**, theo các đề xuất ở mục 8.
 
-- Migration nháp: `supabase/drafts/0054_feedback_tickets.sql` (+ `.revert.sql`). Chưa nằm trong `supabase/migrations/`.
+- Migration: `supabase/migrations/0054_feedback_tickets.sql`, revert `supabase/revert/0054_feedback_tickets.revert.sql`.
 - Nhánh: `feature/feedback-tickets` (tách từ `dev`, đã có C4 + C6).
 
 Hướng đã thống nhất 04/12/2026:
@@ -71,9 +71,9 @@ Hướng đã thống nhất 04/12/2026:
 - Tài khoản bị khóa không xem, không gửi được.
 - Tất cả kiểm tra ở DB (RLS + trigger), server action chỉ kiểm tra dữ liệu nhập.
 
-## 6. Migration 0054 (nháp, cần duyệt)
+## 6. Migration 0054
 
-`supabase/drafts/0054_feedback_tickets.sql`. Chỉ thêm, không đụng bảng cũ, không đụng billing.
+`supabase/migrations/0054_feedback_tickets.sql`. Chỉ thêm, không đụng bảng cũ, không đụng billing.
 
 1. **`feedback_tickets`:**
    - các cột: số tự tăng (`#12`), loại, tiêu đề, mô tả, module, trang đang mở, thông tin trình duyệt (`context`), trạng thái, người xử lý, người gửi, các mốc thời gian;
@@ -130,7 +130,7 @@ Hướng đã thống nhất 04/12/2026:
   - link "Góp ý của tôi" trong `UserMenu`.
 - Messages vi + en, nhãn nhật ký (`feedback.created`, `feedback.commented`, `feedback.status_changed`, `feedback.assigned`, `feedback.deleted`), `lib/db/types.ts`.
 
-## 8. Câu hỏi cần anh chốt
+## 8. Đã chốt (10/12/2026)
 
 1. **Ảnh chụp màn hình:** em đề xuất người dùng **tự chụp rồi dán / chọn ảnh**, không chụp tự động.
    - Chụp tự động cần thêm thư viện vẽ lại trang (html2canvas…). Ảnh vẽ lại hay lệch (khung PDF, ảnh, font) và dễ chụp cả số liệu nhạy cảm mà người gửi không để ý.

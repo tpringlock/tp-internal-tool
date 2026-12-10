@@ -1,5 +1,5 @@
 -- 0054: F1 feedback / bug report tickets.
--- DRAFT, waiting for review. Only adds; nothing existing is changed.
+-- Approved 10/12/2026. Only adds; nothing existing is changed.
 --
 -- feedback_tickets      one ticket: kind, title, description, module, the
 --                       page it was sent from, status, handler.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { ChevronDown, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, MessageSquareText, UserRound } from "lucide-react";
 import { logout } from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/lib/db/types";
@@ -112,6 +112,16 @@ export function UserMenu({
           >
             <UserRound className="h-4 w-4 text-slate-400" aria-hidden />
             {t("profile")}
+          </Link>
+
+          <Link
+            href="/feedback"
+            role="menuitem"
+            onClick={close}
+            className={menuItemClass}
+          >
+            <MessageSquareText className="h-4 w-4 text-slate-400" aria-hidden />
+            {t("myFeedback")}
           </Link>
 
           <ActionForm action={logout}>

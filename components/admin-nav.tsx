@@ -11,6 +11,7 @@ import {
   FolderLock,
   GraduationCap,
   Link2,
+  MessageSquareText,
   Receipt,
   ShieldCheck,
   Users,
@@ -27,6 +28,7 @@ type Key =
   | "users"
   | "documentAccess"
   | "shares"
+  | "feedback"
   | "activity"
   | "docs"
   | "company";
@@ -73,6 +75,8 @@ const SECTIONS: {
       { href: "/admin/document-access", key: "documentAccess", adminOnly: true, Icon: FolderLock },
       // Every public share link: one file, partner folder, bundle (C4 + C6, 0053).
       { href: "/admin/shares", key: "shares", adminOnly: true, Icon: Link2 },
+      // Feedback / bug report tickets (F1, 0054); meta = tickets still "Mới".
+      { href: "/admin/feedback", key: "feedback", adminOnly: true, Icon: MessageSquareText },
       { href: "/admin/company", key: "company", adminOnly: true, Icon: Building2 },
       {
         href: "/admin/activity",
@@ -90,7 +94,7 @@ const SECTIONS: {
  * sections are hidden from managers here; the pages and actions enforce it
  * server-side (requireAdmin).
  */
-export function AdminNav({ role }: { role: UserRole }) {
+export function AdminNav({ role, newFeedback = null }: { role: UserRole; newFeedback?: number | null }) {
   const pathname = usePathname();
   const t = useTranslations("AdminNav");
   const tn = useTranslations("Nav");
@@ -105,6 +109,7 @@ export function AdminNav({ role }: { role: UserRole }) {
         label: t(key),
         icon: <Icon aria-hidden />,
         active: pathname === href || pathname.startsWith(href + "/"),
+        meta: key === "feedback" && newFeedback ? t("feedbackNew", { count: newFeedback }) : undefined,
       })),
   })).filter((section) => section.items.length > 0);
 

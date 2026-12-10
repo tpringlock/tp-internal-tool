@@ -49,6 +49,14 @@ const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/feedback/attachments/[id]",
+    description:
+      "Ảnh chụp màn hình của góp ý (F1). Chỉ người gửi, người xử lý và admin xem được (RLS); trả ảnh inline, nosniff.",
+    auth: "Đăng nhập",
+    response: "Ảnh PNG / JPEG / WebP",
+  },
+  {
+    method: "GET",
     path: "/api/share/[token]",
     description: "Công khai: trả về PDF tài liệu được chia sẻ qua token.",
     auth: "Token chia sẻ",

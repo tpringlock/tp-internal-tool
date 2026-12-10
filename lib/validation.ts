@@ -1,6 +1,7 @@
 import { z, type ZodError } from "zod";
 import { BUNDLE_MAX_FILES, BUNDLE_NAME_MAX } from "@/lib/documents/share-bundles";
 import { isShareDays } from "@/lib/documents/share-code";
+import { FEEDBACK_KINDS, FEEDBACK_MODULES, MAX_IMAGES, TEXT_MAX, TITLE_MAX } from "@/lib/feedback/feedback";
 import { PARTNER_CODE_MAX, PARTNER_CODE_RE, isValidEmail, normalizeTaxCode } from "@/lib/partners/partner-fields";
 
 // Validation messages are stored as translation keys (resolved against the
@@ -168,6 +169,22 @@ export const shareBundleCreateSchema = z.object({
     .max(BUNDLE_MAX_FILES, "bundleFiles")
     .refine((ids) => new Set(ids).size === ids.length, "bundleFiles"),
 });
+
+/** F1: a new feedback ticket (0054). Page and browser details are cleaned separately. */
+export const feedbackCreateSchema = z.object({
+  kind: z.enum(FEEDBACK_KINDS, { message: "feedbackKind" }),
+  title: z.string().trim().min(1, "feedbackTitle").max(TITLE_MAX, "feedbackTitle"),
+  description: z.string().trim().max(TEXT_MAX, "feedbackText"),
+  module: z.enum(FEEDBACK_MODULES, { message: "feedbackModule" }),
+});
+
+export const feedbackCommentSchema = z.object({
+  ticket_id: z.string().uuid(),
+  body: z.string().trim().min(1, "feedbackComment").max(TEXT_MAX, "feedbackText"),
+});
+
+/** Screenshots announced before upload: at most MAX_IMAGES at a time. */
+export const feedbackImagesSchema = z.array(z.object({ name: z.string().max(400), size: z.number(), type: z.string() })).max(MAX_IMAGES);
 
 export const folderRenameSchema = z.object({
   id: z.string().uuid(),
