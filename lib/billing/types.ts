@@ -1,3 +1,5 @@
+import type { BillingAlert } from "./alert-list";
+
 /** Ngày dạng ISO "YYYY-MM-DD" (không có giờ, không múi giờ). */
 export type IsoDate = string;
 
@@ -132,4 +134,10 @@ export interface RentResult {
   items: RentItemResult[];
   totalAmount: number; // Tổng tiền thuê thiết bị (mục I)
   warnings: string[];
+  /**
+   * A5: alert-center checks of the contract's warehouse at calculation time
+   * (calc-checks.ts). Absent on calculations made before A5. Reminders only;
+   * not compared by billing-verify-recalc (they depend on the MISA catalog).
+   */
+  checks?: BillingAlert[];
 }

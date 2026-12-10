@@ -1246,7 +1246,19 @@
     "siteHint": "Công trình của đối tác mà hợp đồng này thuộc về. Thêm công trình ở trang Đối tác.",
     "noSite": "Chưa gắn công trình",
     "noSiteMatch": "Không có công trình nào khớp.",
-    "siteLabel": "Công trình:"
+    "siteLabel": "Công trình:",
+    "checksTitle": "Cần kiểm tra ({count})",
+    "checksHint": "Chỉ để nhắc, không chặn xác nhận. Cùng quy tắc với trang Cảnh báo, chỉ xét kho của hợp đồng này trong kỳ.",
+    "checksNone": "Không thấy điểm nào cần kiểm tra cho hợp đồng này trong kỳ.",
+    "checksWarnings": "Cảnh báo khi tính ({count})",
+    "checksMisa": "Mã / tên khác MISA",
+    "checksMissing": "Bản tính này tạo trước khi có mục Cần kiểm tra: chỉ có cảnh báo khi tính. Tính lại để xem đủ.",
+    "checksOpenAlerts": "Mở trang Cảnh báo",
+    "checksMore": "Còn {count} mục nữa, xem đủ ở trang Cảnh báo.",
+    "confirmWithChecks": "Còn {count} cảnh báo cần kiểm tra, vẫn xác nhận?",
+    "precheckRunning": "Đang kiểm tra dữ liệu MISA của kỳ…",
+    "precheckFailed": "Chưa kiểm tra trước được: {message}",
+    "precheckMissingPrice": "{count} mã chưa có đơn giá: bấm Tính sẽ dừng. Thêm giá (kể cả 0đ) trước khi tính."
   },
   "BillingFiles": {
     "title": "File nguồn MISA theo tháng",
