@@ -1258,7 +1258,10 @@
     "confirmWithChecks": "{count} warnings still to check, confirm anyway?",
     "precheckRunning": "Checking the period's MISA data…",
     "precheckFailed": "Could not check beforehand: {message}",
-    "precheckMissingPrice": "{count} codes have no price: Calculate will stop. Add a price (0 is fine) before calculating."
+    "precheckMissingPrice": "{count} codes have no price: Calculate will stop. Add a price (0 is fine) before calculating.",
+    "checksExpand": "Show details",
+    "checksCollapse": "Collapse",
+    "checksWarningsShort": "Calculation warnings"
   },
   "BillingFiles": {
     "title": "MISA source files by month",

@@ -1258,7 +1258,10 @@
     "confirmWithChecks": "Còn {count} cảnh báo cần kiểm tra, vẫn xác nhận?",
     "precheckRunning": "Đang kiểm tra dữ liệu MISA của kỳ…",
     "precheckFailed": "Chưa kiểm tra trước được: {message}",
-    "precheckMissingPrice": "{count} mã chưa có đơn giá: bấm Tính sẽ dừng. Thêm giá (kể cả 0đ) trước khi tính."
+    "precheckMissingPrice": "{count} mã chưa có đơn giá: bấm Tính sẽ dừng. Thêm giá (kể cả 0đ) trước khi tính.",
+    "checksExpand": "Xem chi tiết",
+    "checksCollapse": "Thu gọn",
+    "checksWarningsShort": "Cảnh báo khi tính"
   },
   "BillingFiles": {
     "title": "File nguồn MISA theo tháng",
