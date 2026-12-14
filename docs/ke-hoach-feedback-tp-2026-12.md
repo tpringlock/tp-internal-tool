@@ -13,7 +13,7 @@ Nguồn: ghi chú và transcript buổi họp góp ý TP Internal Tool, tổng k
 | A3 | Mỗi hợp đồng một cách tính ngày (2 ô tick: tính ngày giao, tính ngày trả) | 1 |
 | A4 | Xuất HSTT/biên bản theo khoảng ngày tùy chọn | 1 |
 | A5 | Cảnh báo ngay trong màn tính: thiếu đơn giá, tồn âm | 3 |
-| A6 | Mẫu báo cáo cho nhà cung cấp (TP đi thuê) | 3 |
+| A6 | HSTT theo mẫu riêng của khách (đổi phạm vi 14/12, trước là "báo cáo cho nhà cung cấp") | 3 |
 | A7 | Tính bill theo **ngày chứng từ** thay vì ngày hạch toán | 1 |
 | B1 | File Excel mẫu danh mục khách hàng, công trình, nhà cung cấp | 1 |
 | B2 | Nhập khách hàng bằng Excel vào một danh mục dùng chung (Bên A + công ty bên Tài liệu) | 1 |
@@ -369,7 +369,7 @@ Hiện không còn câu hỏi mở cho đợt 1.
 
 **Thứ tự đề xuất:** A5 trước (nhỏ, không cần migration, dùng ngay khi test bill A1), rồi D1, C5, A6 (A6 cần file mẫu từ team).
 
-### A5. Cảnh báo ngay trong màn tính
+### A5. Cảnh báo ngay trong màn tính (xong 14/12/2026, PR #24 + #25, đã ở dev)
 
 **Hiện trạng:**
 - Màn tính đã chặn khi có mã hàng chưa có đơn giá, liệt kê các mã đó.
@@ -388,23 +388,42 @@ Hiện không còn câu hỏi mở cho đợt 1.
 **Câu hỏi:**
 1. Có cảnh báo nào nên **chặn** xác nhận không (ví dụ tồn âm trong kỳ), hay chỉ nhắc?
 
-### A6. Mẫu báo cáo cho nhà cung cấp (TP đi thuê)
+### A6. HSTT theo mẫu riêng của khách (đổi phạm vi 14/12/2026, chờ anh xác nhận)
 
-**Hiện trạng:**
-- Kho đi thuê (mã kết thúc "dithue") và kho nhà cung cấp (mã bắt đầu "NCC ") đang được coi là kho công ty: không tính tiền, chỉ hiện trong cảnh báo.
-- Danh mục đối tác (B3) đã có nhà cung cấp và quan hệ "Cho TP thuê".
+Bản nháp 10/12 hiểu A6 là "TP đi thuê". Anh gửi 3 bộ hồ sơ mẫu ngày 14/12 (Đông Hòa T11, Thacons T09–T10, VINA2 T09–T11). Trong cả 3 bộ, **TP là bên cho thuê** (Bên A), đối tác là bên thuê, hóa đơn do TP xuất. Từ phía khách, TP là "nhà cung cấp" của họ. Vì vậy em đề xuất đổi A6 thành: **làm HSTT theo mẫu khách bắt buộc**, còn mặc định vẫn dùng mẫu TP tự làm. Phần "TP đi thuê" chuyển xuống "Để sau".
 
-**Đề xuất:**
-- Hợp đồng bill có thêm **chiều**: "TP cho thuê" (như hiện nay) hoặc "TP đi thuê". Hợp đồng đi thuê gắn với nhà cung cấp trong danh mục đối tác và với kho đi thuê trên MISA.
-- Dùng lại engine và bảng giá. Đơn giá là giá nhà cung cấp tính cho TP.
-- Xuất **báo cáo đối chiếu** theo mẫu team gửi, để so với bảng nhà cung cấp gửi sang, thay vì HSTT.
-- Hợp đồng đi thuê không vào chuỗi công nợ phải thu. Công nợ phải trả để sau, đúng như "Để sau" của kế hoạch.
-- Cần migration (cột chiều trên `billing_contracts`) + sửa chỗ đang loại kho đi thuê khỏi việc tính.
+**Ba bộ mẫu em đọc được:**
+
+| Đối tác | Mẫu | Cách tính ngày | So với app hiện nay |
+|---|---|---|---|
+| VINA2 | Mẫu TP: ĐNTT, ĐCCN, Giá trị, Khối lượng; tồn theo từng đoạn ngày, cộng dồn nhiều tháng trong 1 file | Tính ngày giao, không tính ngày trả | Trùng mẫu chuẩn của app (như Việt Panel). Dùng được ngay cho test bill A1 |
+| Đông Hòa | Mẫu TP biến thể: Giá trị theo **từng lần giao** (mỗi dòng = 1 phiếu, số ngày tính tới cuối kỳ), Khối lượng dạng **bảng ngày × mã hàng**, thêm sheet "Theo dõi giao nhận theo mã hàng" (so với số lượng trong hợp đồng, báo vượt hợp đồng) và sheet "Vận chuyển" (số chuyến theo ngày, loại xe) | **Không tính ngày giao** (ghi chú trong file: ngày bắt đầu tính = ngày PGN + 1) | Tiền ra giống nhau (khi chưa có hàng trả), chỉ khác cách trình bày. Thép hộp theo dõi bằng **cây** nhưng tính giá theo **mét** (cột Quy đổi m/cây): app chưa có hệ số quy đổi |
+| Thacons | **Mẫu của Thacons** (tổng thầu bắt buộc): Bìa, Danh mục hồ sơ, Công văn đề nghị thanh toán, Bảng tổng hợp giá trị (dòng A→N: giá trị hợp đồng, đặt cọc, lũy kế kỳ trước, kỳ này, khấu trừ M1–M5), Bảng xác định giá trị (theo **lô giao / số PGN**, cột lũy kế kỳ trước, kỳ này, lũy kế hết kỳ này), Tổng hợp khối lượng, Biên bản nghiệm thu. TP vẫn tự làm thêm bản đối chiếu theo mẫu Đông Hòa để soát với MISA | **Không tính ngày giao**. Kỳ 1: TP làm 28 ngày (16.737.494đ), bản Thacons chốt 27 ngày (16.351.870đ), kỳ 2 lấy 16.351.870đ làm lũy kế kỳ trước | Tiền tính được bằng engine hiện có (A3 đặt "Tính ngày giao" = Không). Mẫu GĐ4 **chưa** làm được: cần số kỳ thanh toán, lũy kế, số lượng theo hợp đồng, bảng theo lô giao |
+
+**Kết luận:**
+- Cách tính tiền không phải sửa engine: khác biệt duy nhất là có tính ngày giao hay không, A3 đã cho đặt riêng từng hợp đồng.
+- Phần thiếu nằm ở **mẫu xuất** và vài số liệu mới.
+
+**Đề xuất (làm dần, theo thứ tự):**
+1. **Số lượng theo hợp đồng** trên từng dòng bảng giá (kèm phụ lục). Dùng cho cột "Theo hợp đồng" của Thacons và cảnh báo "vượt hợp đồng, cần phụ lục" như sheet theo dõi của Đông Hòa (thêm vào khung Cần kiểm tra của A5).
+2. **Hệ số quy đổi** trên dòng bảng giá (ví dụ thép hộp 6 m/cây): số lượng MISA × hệ số = số lượng tính tiền, ĐVT in là mét.
+   - Chỗ này đụng cách engine nhận số lượng, nên em sẽ hỏi anh trước khi sửa lõi.
+   - Cách khác là quy đổi ngay trên MISA, nếu kế toán đang làm vậy.
+3. **Placeholder mới cho mẫu GĐ4:**
+   - số kỳ thanh toán (01, 02… đếm theo bản tính đã xác nhận của hợp đồng);
+   - lũy kế đến hết kỳ trước / kỳ này (trước thuế, sau thuế), lấy từ chuỗi bản tính đã xác nhận;
+   - giá trị theo hợp đồng.
+   - Cho phép điền placeholder ở sheet không có vai trò (Bìa, Danh mục).
+4. **Kiểu bảng mới cho mẫu GĐ4:**
+   - "theo lô giao": mỗi phiếu giao là một dòng, có cột lũy kế kỳ trước / kỳ này;
+   - "bảng ngày × mã hàng" cho sheet Khối lượng dạng Đông Hòa.
+   - Lô giao chỉ chia được khi chưa có hàng trả, hoặc khi chốt quy tắc trừ hàng trả vào lô nào (lô cũ nhất trước?).
+5. Kế toán tự làm mẫu Thacons bằng công cụ GĐ4 (`/billing/templates`), gán cho hợp đồng Thacons. Hợp đồng khác giữ mẫu chuẩn.
 
 **Câu hỏi:**
-2. Team gửi giúp **1–2 bảng tính tiền thuê mà nhà cung cấp gửi TP** (hoặc file TP tự làm để đối chiếu), để em làm đúng mẫu.
-3. Cách tính ngày có giống chiều cho thuê không (kỳ 26→25, tính ngày giao, không tính ngày trả), hay theo từng nhà cung cấp? A3 đã cho đặt riêng theo hợp đồng, nên chỉ cần biết mặc định.
-4. Trên MISA, mỗi nhà cung cấp có kho đi thuê riêng không, hay nhiều nhà cung cấp chung một kho?
+2. ~~File mẫu~~: đã có (14/12). Anh xác nhận giúp: A6 đổi thành "HSTT theo mẫu khách" như trên, đúng không? Nếu anh vẫn cần báo cáo cho bên TP đi thuê, em để việc đó vào "Để sau". Ngoài Thacons còn khách nào bắt làm theo mẫu riêng không? Em sẽ ưu tiên những kiểu bảng nhiều khách cùng cần.
+3. Khi khách có hàng trả, Thacons trừ hàng trả vào lô giao nào: lô cũ nhất trước, hay ghi riêng thành dòng trả như mẫu VINA2?
+4. Thép hộp trên MISA đang theo dõi bằng cây hay bằng mét? Mỗi độ dài có một mã riêng không?
 
 ### C5. Tải biên bản giao/nhận lên ngay, nối tài liệu với tính bill
 
@@ -457,7 +476,7 @@ Hiện không còn câu hỏi mở cho đợt 1.
 |---|---|---|
 | 0055 | D1 | Bộ phận, người ↔ bộ phận, khóa học ↔ bộ phận, RLS |
 | 0056 | C5 | Số phiếu + ngày trên `documents`, quyền tải biên bản |
-| 0057 | A6 | Chiều hợp đồng (cho thuê / đi thuê), nhà cung cấp của hợp đồng |
+| 0057 | A6 | Số lượng theo hợp đồng + hệ số quy đổi trên dòng bảng giá (nếu anh duyệt phạm vi mới) |
 
 ---
 
