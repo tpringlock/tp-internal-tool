@@ -9,6 +9,10 @@ import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import {
+  COLUMN_KEYS,
+  COMMON_ROLE,
+  CUMULATIVE_PLACEHOLDERS,
+  EQUIPMENT_COLUMNS,
   GUIDE_ROLE,
   MARKERS,
   MARKER_COLUMN,
@@ -22,6 +26,9 @@ import {
   ROLE_OPTIONAL_MARKERS,
   ROLE_PREFIX,
   SHEET_ROLES,
+  TRANSPORT_COLUMNS,
+  columnFamily,
+  columnRowOf,
   parseRole,
   placeholderKeys,
   type MarkerKey,
@@ -47,6 +54,13 @@ export const TEMPLATE_ISSUE_CODES = [
   "missingMarker",
   "duplicateMarker",
   "markerGap",
+  // Column placeholders (A6)
+  "columnNotAlone",
+  "columnWrongRow",
+  "columnMissingLine",
+  "columnMissingAmount",
+  "columnAmountMismatch",
+  "columnAmountMerged",
   // Dropped by exceljs: logo and stamp must be pictures placed over the cells.
   "chartLost",
   "shapeLost",
@@ -71,7 +85,7 @@ export interface TemplateIssue {
 export interface TemplateSheetInfo {
   name: string;
   /** null = no role (copied untouched). */
-  role: SheetRole | typeof GUIDE_ROLE | null;
+  role: SheetRole | typeof GUIDE_ROLE | typeof COMMON_ROLE | null;
 }
 
 export interface TemplateReport {
@@ -133,6 +147,8 @@ function sheetRefs(formula: string): string[] {
 
 export interface WorkbookRoles {
   roles: Map<SheetRole, ExcelJS.Worksheet>;
+  /** "sheet:chung" sheets: placeholders only. */
+  common: ExcelJS.Worksheet[];
   guides: ExcelJS.Worksheet[];
   sheets: TemplateSheetInfo[];
   issues: TemplateIssue[];
@@ -158,7 +174,9 @@ function checkPlaceholders(ws: ExcelJS.Worksheet, issues: TemplateIssue[]): Set<
     const keys = placeholderKeys(text);
     for (const key of keys) {
       found.add(key);
-      if (!PLACEHOLDER_KEYS.has(key)) {
+      if (COLUMN_KEYS.has(key)) {
+        // Checked with the table rows (checkColumns).
+      } else if (!PLACEHOLDER_KEYS.has(key)) {
         issues.push({ level: "error", code: "unknownPlaceholder", ...at, values: { key } });
       } else if (NUMBER_PLACEHOLDERS.has(key) && text.trim() !== `{{${key}}}`) {
         issues.push({ level: "error", code: "numberNotAlone", ...at, values: { key } });
@@ -175,6 +193,101 @@ function checkPlaceholders(ws: ExcelJS.Worksheet, issues: TemplateIssue[]): Set<
     }
   });
   return found;
+}
+
+// ───────────── Column placeholders (A6) ─────────────
+
+/** Column letters of a cell address ("AB12" -> "AB"). */
+const colOf = (address: string) => address.replace(/\d+/g, "");
+
+/**
+ * Column placeholders of a table sheet: for each marked table row, the column
+ * of each {{tb.*}} / {{vc.*}} it holds. Empty map = the sheet keeps the fixed
+ * columns A–K.
+ */
+export function columnMap(ws: ExcelJS.Worksheet): Map<number, Map<string, string>> {
+  const out = new Map<number, Map<string, string>>();
+  eachMasterCell(ws, (cell) => {
+    const text = cellText(cell.value)?.trim();
+    const whole = text ? /^\{\{([^{}]+)\}\}$/.exec(text) : null;
+    if (!whole || !COLUMN_KEYS.has(whole[1])) return;
+    const r = Number(cell.row);
+    const row = out.get(r) ?? new Map<string, string>();
+    if (!row.has(whole[1])) row.set(whole[1], colOf(cell.address));
+    out.set(r, row);
+  });
+  return out;
+}
+
+/**
+ * Column placeholders: alone in their cell, on a marked table row of their
+ * family (tb on the equipment rows, vc on the transport row), and once a
+ * sheet uses them: the first line row has some, and on Giá trị every amount
+ * (equipment, transport, totals) is in one column, the one of {{tb.thanh_tien}}.
+ */
+function checkColumns(ws: ExcelJS.Worksheet, role: SheetRole | null, issues: TemplateIssue[]) {
+  const table = role === "gia-tri" || role === "khoi-luong";
+  const rowMarker = new Map<number, string>();
+  if (table) for (const [m, rows] of readMarkers(ws)) for (const r of rows) rowMarker.set(r, m);
+  let used = false;
+  eachMasterCell(ws, (cell) => {
+    const text = cellText(cell.value);
+    if (text === null || !text.includes("{{")) return;
+    const keys = placeholderKeys(text).filter((k) => COLUMN_KEYS.has(k));
+    if (!keys.length) return;
+    const at = { sheet: ws.name, cell: cell.address };
+    if (text.trim() !== `{{${keys[0]}}}`) {
+      issues.push({ level: "error", code: "columnNotAlone", ...at, values: { key: keys[0] } });
+      return;
+    }
+    const row = table ? columnRowOf(rowMarker.get(Number(cell.row))) : null;
+    if (!row || columnFamily(row) !== keys[0].split(".")[0]) {
+      issues.push({ level: "error", code: "columnWrongRow", ...at, values: { key: keys[0] } });
+    } else used = true;
+  });
+  if (!table || !used) return;
+  const markers = readMarkers(ws);
+  const map = columnMap(ws);
+  const lineRow = markers.get("row:dong-dau")?.[0];
+  const line = lineRow ? map.get(lineRow) : undefined;
+  if (lineRow && !line) {
+    issues.push({ level: "error", code: "columnMissingLine", sheet: ws.name, cell: `Z${lineRow}` });
+    return;
+  }
+  if (role !== "gia-tri" || !lineRow) return;
+  const money = line?.get("tb.thanh_tien");
+  if (!money) {
+    issues.push({ level: "error", code: "columnMissingAmount", sheet: ws.name, cell: `Z${lineRow}` });
+    return;
+  }
+  // The totals are written in that column: it must not be hidden under a merge.
+  for (const key of ["section:thiet-bi", "total:truoc-thue", "total:vat", "total:sau-thue"] as const) {
+    const r = markers.get(key)?.[0];
+    const cell = r ? ws.getCell(`${money}${r}`) : null;
+    if (cell?.isMerged && cell.master.address !== cell.address) {
+      issues.push({
+        level: "error",
+        code: "columnAmountMerged",
+        sheet: ws.name,
+        cell: cell.address,
+        values: { marker: key, column: money },
+      });
+    }
+  }
+  for (const [r, cols] of map) {
+    for (const key of ["tb.thanh_tien", "vc.thanh_tien"]) {
+      const col = cols.get(key);
+      if (col && col !== money) {
+        issues.push({
+          level: "error",
+          code: "columnAmountMismatch",
+          sheet: ws.name,
+          cell: `${col}${r}`,
+          values: { key, column: money },
+        });
+      }
+    }
+  }
 }
 
 function checkMarkers(ws: ExcelJS.Worksheet, role: SheetRole, issues: TemplateIssue[]) {
@@ -227,6 +340,7 @@ function checkFormulas(ws: ExcelJS.Worksheet, names: Set<string>, issues: Templa
 /** Roles of the sheets of a loaded template, and every structural issue. */
 export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
   const roles = new Map<SheetRole, ExcelJS.Worksheet>();
+  const common: ExcelJS.Worksheet[] = [];
   const guides: ExcelJS.Worksheet[] = [];
   const sheets: TemplateSheetInfo[] = [];
   const issues: TemplateIssue[] = [];
@@ -246,6 +360,13 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
       sheets.push({ name: ws.name, role: null });
       continue;
     }
+    if (role === COMMON_ROLE) {
+      common.push(ws);
+      sheets.push({ name: ws.name, role });
+      checkPlaceholders(ws, issues);
+      checkColumns(ws, null, issues);
+      continue;
+    }
     if (role === null) {
       const local: TemplateIssue[] = [];
       const found = checkPlaceholders(ws, local);
@@ -262,12 +383,13 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
     roles.set(role, ws);
     const found = checkPlaceholders(ws, issues);
     checkMarkers(ws, role, issues);
+    checkColumns(ws, role, issues);
     for (const key of ROLE_EXPECTED_PLACEHOLDERS[role]) {
       if (!found.has(key)) issues.push({ level: "warning", code: "missingPlaceholder", sheet: ws.name, values: { key } });
     }
   }
   if (roles.size === 0) issues.push({ level: "error", code: "noRoleSheet" });
-  return { roles, guides, sheets, issues };
+  return { roles, common, guides, sheets, issues };
 }
 
 // ───────────── Package-level checks ─────────────
@@ -347,6 +469,18 @@ const ROLE_SHORT: Record<SheetRole, string> = {
   "khoi-luong": "Khối lượng",
 };
 
+/** Whether a template uses placeholders that need the cumulative figures. */
+export function usesCumulative(wb: ExcelJS.Workbook): boolean {
+  let found = false;
+  for (const ws of wb.worksheets) {
+    eachMasterCell(ws, (cell) => {
+      const text = cellText(cell.value);
+      if (!found && text?.includes("{{") && placeholderKeys(text).some((k) => CUMULATIVE_PLACEHOLDERS.has(k))) found = true;
+    });
+  }
+  return found;
+}
+
 /**
  * The standard template prepared for editing: column Z (roles + row markers)
  * visible on the role sheets, plus a HUONG_DAN sheet (role "huong-dan", left
@@ -389,6 +523,7 @@ export async function buildEditableTemplate(standard: Buffer | ArrayBuffer | Uin
   line(["1. VAI TRÒ SHEET (ô Z1)"], bold);
   line(["Giá trị ô Z1", "Biểu"], bold);
   for (const role of SHEET_ROLES) line([`${ROLE_PREFIX}${role}`, ROLE_LABELS[role]]);
+  line([`${ROLE_PREFIX}${COMMON_ROLE}`, "Sheet chỉ điền ô dữ liệu {{…}} (bìa, danh mục hồ sơ, công văn…); có thể có nhiều sheet"]);
   line([`${ROLE_PREFIX}${GUIDE_ROLE}`, "Sheet hướng dẫn, bị bỏ khi xuất file"]);
   line(["(trống)", "Sheet giữ nguyên, không điền dữ liệu"]);
   r++;
@@ -403,6 +538,15 @@ export async function buildEditableTemplate(standard: Buffer | ArrayBuffer | Uin
   line(["Ô dữ liệu", "Nhóm", "Ý nghĩa", "Ví dụ"], bold);
   for (const ph of PLACEHOLDERS) {
     line([`{{${ph.key}}}`, ph.group, ph.kind === "number" ? `${ph.label} – phải đứng một mình trong ô` : ph.label, ph.example]);
+  }
+  r++;
+  line(["4. CỘT TỰ CHỌN (chỉ khi mẫu xếp cột khác mẫu TP)"], bold);
+  line([
+    "Đặt ô {{tb.…}} vào đúng cột trên các dòng có dấu section:thiet-bi, row:dong-dau, row:dong-tiep, row:cong; ô {{vc.…}} trên dòng row:van-chuyen. Mỗi ô đứng một mình. Biểu Giá trị phải có {{tb.thanh_tien}} ở dòng row:dong-dau; mọi tiền (thiết bị, vận chuyển, tổng) nằm ở cột đó. Sheet không có ô nào kiểu này thì giữ cột cố định A–K.",
+  ]);
+  line(["Ô cột", "Dòng", "Ý nghĩa"], bold);
+  for (const col of [...EQUIPMENT_COLUMNS, ...TRANSPORT_COLUMNS]) {
+    line([`{{${col.key}}}`, col.key.startsWith("vc.") ? "row:van-chuyen" : "Dòng thiết bị", col.label]);
   }
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out as ArrayBuffer);

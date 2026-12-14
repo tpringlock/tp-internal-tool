@@ -1,6 +1,10 @@
 # Thiết kế A6: HSTT theo mẫu riêng của khách
 
-Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục A6. Phạm vi anh đã xác nhận ngày 14/12/2026. **Bản nháp chờ anh duyệt.** SQL nháp: `supabase/drafts/0057_billing_contract_quantities.sql`, chưa đưa vào `migrations/`.
+Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục A6. Phạm vi anh đã xác nhận ngày 14/12/2026; thiết kế duyệt 14/12/2026, làm P1 + P2 trước.
+
+**Trạng thái:**
+- **P1 + P2 đã code xong** ở nhánh `feature/a6-template-columns`, không cần migration.
+- **P3 + P4 chưa làm**: chờ duyệt SQL nháp `supabase/drafts/0057_billing_contract_quantities.sql` (chưa đưa vào `migrations/`) và câu hỏi 1–2 ở mục 12.
 
 ## 1. Phạm vi
 
@@ -13,7 +17,7 @@ Kế hoạch: `docs/ke-hoach-feedback-tp-2026-12.md` mục A6. Phạm vi anh đ�
 
 | Đối tác | Biểu | Cách làm trong A6 |
 |---|---|---|
-| VINA2 | ĐNTT, ĐCCN, Giá trị, Khối lượng (mẫu TP) | Đã làm được bằng mẫu chuẩn. Chỉ cần đặt tính ngày giao = Có |
+| VINA2 | ĐNTT, ĐCCN, Giá trị, Khối lượng (mẫu TP) | Làm được bằng mẫu chuẩn (tính ngày giao = Có), tổng tiền như nhau. Khác cách trình bày: file VINA2 chia theo **đoạn tồn không đổi** (mỗi dòng = cộng dồn × số ngày của đoạn), app in theo **từng phiếu** (mỗi dòng = số lượng phiếu × số ngày tới cuối kỳ). Muốn in đúng kiểu VINA2 thì cần thêm kiểu bảng "theo đoạn" (để sau) |
 | Đông Hòa | ĐNTT, Công nợ | Làm được bằng mẫu GĐ4 hiện có |
 | | Giá trị (mỗi phiếu một dòng, cột xếp khác mẫu TP) | **P1** cột tự chọn |
 | | Khối lượng (bảng ngày × mã hàng), Theo dõi giao nhận theo mã hàng | **P5** (để sau) |
@@ -67,6 +71,10 @@ Trên các dòng mẫu đã đánh dấu (`row:dong-dau`, `row:dong-tiep`, `row:
   - `tb.thanh_tien` phải có `tb.don_gia`, `tb.so_ngay`, `tb.sl` trên cùng dòng;
   - ô placeholder cột phải đứng một mình (giống placeholder số).
 
+**Đã làm thêm so với bản nháp:**
+- Lỗi `columnAmountMerged`: ô tiền ở dòng mục I / dòng tổng nằm trong vùng gộp ô (mẫu chuẩn gộp A:I ở dòng tổng, nên tiền ở cột I sẽ bị che).
+- Bảng dùng cột tự chọn không tự gộp ô STT như mẫu chuẩn.
+
 ## 5. P2. Placeholder trên mọi sheet + placeholder mới (không cần migration)
 
 - Vai trò mới `sheet:chung`: không có bảng, chỉ điền placeholder (cho Bìa, Danh mục, Công văn, Tổng hợp giá trị, Biên bản nghiệm thu). Sheet không có Z1 vẫn chép nguyên như hiện nay.
@@ -86,6 +94,11 @@ Trên các dòng mẫu đã đánh dấu (`row:dong-dau`, `row:dong-tiep`, `row:
   - Ví dụ kỳ 1 Thacons: 16.351.870 ÷ 1,08 = 15.140.620, đúng số trong file.
   - Kỳ nào có giảm trừ thì tính ngược sẽ lệch. Khi đó mẫu báo lỗi, không đoán.
 - Bản tính theo khoảng ngày (A4) không có số kỳ và lũy kế: các placeholder này để trống, như cách A4 đang xử lý công nợ.
+- **Đã làm:**
+  - Số "sau thuế" là tổng sau thuế của HSTT, tức là đã trừ giảm trừ nếu kỳ đó có.
+  - Mẫu có ô số kỳ / lũy kế mà thiếu tháng xác nhận thì nút Tải HSTT trả lỗi, nêu tháng còn thiếu (`HsttCumulativeMissingError`). Mẫu không dùng các ô này thì tải bình thường.
+  - File thử ở `/billing/templates` dùng số giả định: kỳ 03, lũy kế trước 1.598.400.000đ.
+  - Chưa làm phần "báo lỗi khi kỳ làm tay có giảm trừ": dữ liệu làm tay không lưu giảm trừ nên không biết được. Số trước thuế của kỳ làm tay luôn là số tính ngược.
 
 ## 6. P3. Bảng theo lô giao (cần P4)
 

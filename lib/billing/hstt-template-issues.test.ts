@@ -23,6 +23,7 @@ const SAMPLE: Record<string, string> = {
   text: "{{thang",
   size: "1",
   max: "2",
+  column: "J",
 };
 
 describe("template issue messages", () => {

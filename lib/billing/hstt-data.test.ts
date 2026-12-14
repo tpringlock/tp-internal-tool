@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmedDebts,
+  confirmedValues,
   hsttMissing,
   hsttTransportRows,
   openingDebtInfo,
@@ -109,6 +110,26 @@ describe("confirmedDebts + openingDebtInfo", () => {
   it("turns a confirmed period into its after-tax total and payment", () => {
     // (100.000.000 + 10.000.000) * 1.08 - 1.000.000
     expect(confirmed).toEqual([{ month: "2026-09", afterTax: 117_800_000, paid: 50_000_000, openingOverride: null }]);
+  });
+
+  it("gives the value before and after tax of the same periods (A6 lũy kế)", () => {
+    const values = confirmedValues({
+      vatPercent: 8,
+      calcs: [
+        { period_month: "2026-09", period_from: "2026-08-26", total_amount: "100000000.0000" },
+        { period_month: null, period_from: "2026-08-26", total_amount: "40000000.0000" },
+      ],
+      inputs: [
+        {
+          period_from: "2026-08-26",
+          paid_in_period: 50_000_000,
+          opening_debt_override: null,
+          transport: [{ trips: 2, unit_price: 5_000_000, charge_mode: "now" }],
+          deductions: [{ amount: 1_000_000 }],
+        },
+      ],
+    });
+    expect(values).toEqual([{ month: "2026-09", beforeTax: 110_000_000, afterTax: 117_800_000 }]);
   });
 
   it("leaves calculations over a custom date range out of the debt chain (A4)", () => {

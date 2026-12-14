@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   closingDebt,
   computeHsttTotals,
+  cumulativeFor,
   excelRound,
+  nextMonth,
   openingDebtFor,
   transportAmount,
   type HsttTransport,
@@ -132,5 +134,52 @@ describe("openingDebtFor", () => {
   it("crosses year boundaries", () => {
     const dec = { amount: 10, month: "2026-12" };
     expect(openingDebtFor({ month: "2027-01", opening: dec, confirmed: [] })).toEqual({ ok: true, value: 10 });
+  });
+});
+
+describe("cumulativeFor (A6: period number and lũy kế)", () => {
+  const v = (month: string, beforeTax: number, afterTax: number) => ({ month, beforeTax, afterTax });
+
+  it("Thacons kỳ 02: kỳ 01 invoiced by hand (HĐ 303, 16.351.870đ), before tax taken back at 8%", () => {
+    expect(
+      cumulativeFor({ month: "2026-10", handMadeUntil: "2026-09", handInvoices: [16_351_870], confirmed: [], vatPercent: 8 }),
+    ).toEqual({ ok: true, value: { periodNo: 2, previous: { beforeTax: 15_140_620, afterTax: 16_351_870 } } });
+  });
+
+  it("adds the confirmed months after the hand-made ones; later and hand-made months are ignored", () => {
+    const confirmed = [v("2026-09", 1, 1), v("2026-10", 22_741_300, 24_560_604), v("2026-11", 5, 5), v("2026-12", 9, 9)];
+    expect(
+      cumulativeFor({ month: "2026-11", handMadeUntil: "2026-09", handInvoices: [16_351_870], confirmed, vatPercent: 8 }),
+    ).toEqual({ ok: true, value: { periodNo: 3, previous: { beforeTax: 37_881_920, afterTax: 40_912_474 } } });
+  });
+
+  it("a contract started on the web: from its first confirmed month; the first period is 01 with nothing before", () => {
+    const confirmed = [v("2026-08", 100, 108), v("2026-09", 200, 216)];
+    expect(cumulativeFor({ month: "2026-10", handMadeUntil: null, handInvoices: [], confirmed, vatPercent: 8 })).toEqual({
+      ok: true,
+      value: { periodNo: 3, previous: { beforeTax: 300, afterTax: 324 } },
+    });
+    expect(cumulativeFor({ month: "2026-08", handMadeUntil: null, handInvoices: [], confirmed, vatPercent: 8 })).toEqual({
+      ok: true,
+      value: { periodNo: 1, previous: { beforeTax: 0, afterTax: 0 } },
+    });
+  });
+
+  it("a month without a confirmed calculation stops it; a hand-made month has none", () => {
+    expect(
+      cumulativeFor({ month: "2026-11", handMadeUntil: "2026-08", handInvoices: [], confirmed: [v("2026-10", 1, 1)], vatPercent: 8 }),
+    ).toEqual({ ok: false, missingMonth: "2026-09" });
+    expect(
+      cumulativeFor({ month: "2026-12", handMadeUntil: null, handInvoices: [], confirmed: [v("2026-09", 1, 1), v("2026-11", 1, 1)], vatPercent: 8 }),
+    ).toEqual({ ok: false, missingMonth: "2026-10" });
+    expect(cumulativeFor({ month: "2026-08", handMadeUntil: "2026-09", handInvoices: [5], confirmed: [], vatPercent: 8 })).toEqual({
+      ok: false,
+      missingMonth: null,
+    });
+  });
+
+  it("nextMonth rolls the year", () => {
+    expect(nextMonth("2026-12")).toBe("2027-01");
+    expect(nextMonth("2026-09")).toBe("2026-10");
   });
 });

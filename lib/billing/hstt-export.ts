@@ -14,6 +14,10 @@
  * below shifted down. Numbers are written as formulas WITH their computed
  * results (and fullCalcOnLoad), so the file shows the amounts at once and the
  * accountant can still edit it like the old Excel file.
+ *
+ * A6 (customer templates): "sheet:chung" sheets only get their placeholders;
+ * a table sheet with column placeholders ({{tb.*}}, {{vc.*}}) is filled by
+ * those columns instead of the fixed A–K (mappedTablePlan).
  */
 import ExcelJS from "exceljs";
 import type { BillingCustomer, CompanyProfile } from "@/lib/db/types";
@@ -21,6 +25,7 @@ import {
   closingDebt,
   computeHsttTotals,
   transportAmount,
+  type Cumulative,
   type HsttDeduction,
   type HsttTotals,
   type HsttTransport,
@@ -35,7 +40,17 @@ import {
   type LedgerPayment,
   type XncnLedger,
 } from "./hstt-ledger";
-import { HsttTemplateError, cellText, eachMasterCell, inspectWorkbook, quoteSheet, readMarkers } from "./hstt-template";
+import {
+  HsttTemplateError,
+  cellText,
+  columnMap,
+  eachMasterCell,
+  inspectWorkbook,
+  quoteSheet,
+  readMarkers,
+  usesCumulative,
+} from "./hstt-template";
+import { addDays, daysInclusive } from "./dates";
 import { RANGE_NOTE, canCuText, dmy, hsttFileName, monthLabel } from "./hstt-text";
 import type { IsoDate, RentItemResult, RentLine } from "./types";
 
@@ -97,6 +112,13 @@ export interface HsttInput {
   excludedReason: string;
   transport: HsttTransport[];
   deductions: HsttDeduction[];
+  /**
+   * Period number and value before this period ({{ky.so}}, {{lk.*}}, A6).
+   * Null / missing: not known (a custom date range, or a month before is not
+   * confirmed: cumulativeMissingMonth), the export refuses a template using them.
+   */
+  cumulative?: Cumulative | null;
+  cumulativeMissingMonth?: string | null;
   debt: {
     /** Advances (ĐCCN line 1), written as =a+b+... */
     advances: number[];
@@ -129,6 +151,14 @@ export class HsttDebtFormMissingError extends Error {
   constructor(readonly debtForm: DebtForm) {
     super(`File mẫu HSTT không có biểu ${debtForm}.`);
     this.name = "HsttDebtFormMissingError";
+  }
+}
+
+/** The template prints "lũy kế" figures that are not known for this period. */
+export class HsttCumulativeMissingError extends Error {
+  constructor(readonly missingMonth: string | null) {
+    super(`Mẫu HSTT cần lũy kế nhưng ${missingMonth ? `tháng ${missingMonth} chưa có bản tính đã xác nhận` : "chưa tính được"}.`);
+    this.name = "HsttCumulativeMissingError";
   }
 }
 
@@ -366,57 +396,276 @@ function tablePlan(
   return { plan, rows, m };
 }
 
+// ───────────── Column placeholders (A6) ─────────────
+
+type RowCols = Map<string, string>;
+
+const LINE_KIND = (l: RentLine) =>
+  l.kind === "ton-dau-ky" ? "Tồn đầu kỳ" : l.qty < 0 ? "Phát sinh giảm" : "Phát sinh tăng";
+
+/** Values of a line row, by the columns of its template row. */
+function mappedLineValues(
+  cols: RowCols,
+  item: RentItemResult,
+  idx: number,
+  n: number,
+  l: RentLine,
+  r: number,
+  runningQty: number,
+  reason: string,
+): Values {
+  const opening = l.kind === "ton-dau-ky";
+  const at = (key: string) => cols.get(key);
+  const v: Values = {};
+  for (const [key, col] of cols) {
+    switch (key) {
+      case "tb.stt":
+        v[col] = n === 0 ? idx + 1 : null;
+        break;
+      case "tb.ten":
+        v[col] = item.name;
+        break;
+      case "tb.dvt":
+        v[col] = item.unit;
+        break;
+      case "tb.loai":
+        v[col] = LINE_KIND(l);
+        break;
+      case "tb.ngay_phieu":
+        v[col] = excelDate(l.date);
+        break;
+      case "tb.ngay_cuoi":
+        v[col] = excelDate(l.endDate);
+        break;
+      case "tb.so_phieu":
+        v[col] = opening ? null : l.ref || null;
+        break;
+      case "tb.sl_dau_ky":
+        v[col] = opening ? (l.openingQty ?? l.qty) : null;
+        break;
+      case "tb.sl": {
+        const f = at("tb.sl_dau_ky");
+        v[col] = opening && f ? { formula: `${f}${r}`, result: l.qty } : l.qty;
+        break;
+      }
+      case "tb.sl_tang":
+        v[col] = !opening && l.qty > 0 ? l.qty : null;
+        break;
+      case "tb.sl_giam":
+        v[col] = !opening && l.qty < 0 ? -l.qty : null;
+        break;
+      case "tb.sl_cong_don":
+        v[col] = runningQty;
+        break;
+      case "tb.so_ngay": {
+        const d = at("tb.ngay_phieu");
+        const e = at("tb.ngay_cuoi");
+        v[col] = d && e ? { formula: `${e}${r}-${d}${r}+1${l.excludedDays ? `-${l.excludedDays}` : ""}`, result: l.days } : l.days;
+        break;
+      }
+      case "tb.don_gia":
+        v[col] = l.unitPrice;
+        break;
+      case "tb.thanh_tien": {
+        const p = at("tb.don_gia");
+        const d = at("tb.so_ngay");
+        const q = at("tb.sl");
+        v[col] = p && d && q ? { formula: `${p}${r}*${d}${r}*${q}${r}`, result: l.amount } : l.amount;
+        break;
+      }
+      case "tb.ghi_chu":
+        v[col] = lineNote(l, reason);
+        break;
+      default:
+        v[col] = null;
+    }
+  }
+  return v;
+}
+
+/** Values of an item's "Cộng" row; quantity columns are sums of the same column of the line rows. */
+function mappedCongValues(
+  cols: RowCols,
+  lineCols: RowCols,
+  item: RentItemResult,
+  first: number,
+  last: number,
+  periodDays: number,
+): Values {
+  const opening = item.lines.filter((l) => l.kind === "ton-dau-ky").reduce((s, l) => s + (l.openingQty ?? l.qty), 0);
+  const moves = item.lines.filter((l) => l.kind !== "ton-dau-ky");
+  const sums: Record<string, number> = {
+    "tb.sl_dau_ky": opening,
+    "tb.sl": item.closingQty,
+    "tb.sl_tang": moves.filter((l) => l.qty > 0).reduce((s, l) => s + l.qty, 0),
+    "tb.sl_giam": moves.filter((l) => l.qty < 0).reduce((s, l) => s - l.qty, 0),
+  };
+  const v: Values = {};
+  for (const [key, col] of cols) {
+    if (key in sums) {
+      v[col] = lineCols.get(key) === col ? { formula: `SUM(${col}${first}:${col}${last})`, result: sums[key] } : sums[key];
+    } else if (key === "tb.thanh_tien") {
+      v[col] = { formula: `SUBTOTAL(109,${col}${first}:${col}${last})`, result: item.amount };
+    } else if (key === "tb.ten") v[col] = item.name;
+    else if (key === "tb.dvt") v[col] = item.unit;
+    else if (key === "tb.sl_cong_don") v[col] = item.closingQty;
+    else if (key === "tb.so_ngay") v[col] = periodDays;
+    else v[col] = null;
+  }
+  return v;
+}
+
+function mappedTransportValues(cols: RowCols, t: HsttTransport, idx: number, r: number): Values {
+  const amount = transportAmount(t);
+  const v: Values = {};
+  for (const [key, col] of cols) {
+    switch (key) {
+      case "vc.stt":
+        v[col] = idx + 1;
+        break;
+      case "vc.ten":
+        v[col] = t.name;
+        break;
+      case "vc.dvt":
+        v[col] = t.unit;
+        break;
+      case "vc.chuyen":
+        v[col] = t.trips;
+        break;
+      case "vc.chuyen_luy_ke":
+        v[col] = t.cumulativeTrips;
+        break;
+      case "vc.don_gia":
+        v[col] = t.unitPrice;
+        break;
+      case "vc.thanh_tien": {
+        const g = cols.get("vc.chuyen");
+        const p = cols.get("vc.don_gia");
+        v[col] = amount === null ? null : g && p ? { formula: `${g}${r}*${p}${r}`, result: amount } : amount;
+        break;
+      }
+      case "vc.ghi_chu":
+        v[col] = t.note.trim() || (t.chargeMode === "end_of_term" ? "Tính cuối kỳ" : null);
+        break;
+      default:
+        v[col] = null;
+    }
+  }
+  return v;
+}
+
+/** tablePlan for a sheet with column placeholders: same rows, data placed by those columns. */
+function mappedTablePlan(
+  ws: ExcelJS.Worksheet,
+  input: HsttInput,
+  map: Map<number, RowCols>,
+): { plan: OutRow[]; rows: TableRows; m: Map<string, number> } {
+  const m = markers(ws);
+  const secI = marker(m, "section:thiet-bi", ws.name);
+  const tplFirst = marker(m, "row:dong-dau", ws.name);
+  const tplNext = marker(m, "row:dong-tiep", ws.name);
+  const tplCong = marker(m, "row:cong", ws.name);
+  const secII = marker(m, "section:van-chuyen", ws.name);
+  const tplTransport = marker(m, "row:van-chuyen", ws.name);
+  const cols = (r: number): RowCols => map.get(r) ?? new Map();
+  const periodDays = daysInclusive(input.period.from, input.period.to);
+
+  const sectionCols = cols(secI);
+  const plan: OutRow[] = [{ tpl: secI, values: Object.fromEntries([...sectionCols.values()].map((c) => [c, null])) }];
+  let r = secI + 1;
+  const rows: TableRows = { items: [], transport: [], last: 0 };
+
+  input.items.forEach((item, idx) => {
+    const first = r;
+    let running = 0;
+    item.lines.forEach((l, n) => {
+      running += l.qty;
+      const tpl = n === 0 ? tplFirst : tplNext;
+      plan.push({ tpl, values: mappedLineValues(cols(tpl), item, idx, n, l, r, running, input.excludedReason) });
+      r++;
+    });
+    plan.push({ tpl: tplCong, values: mappedCongValues(cols(tplCong), cols(tplFirst), item, first, r - 1, periodDays) });
+    rows.items.push({ first, cong: r });
+    r++;
+  });
+
+  plan.push({ tpl: secII });
+  r++;
+  input.transport.forEach((t, idx) => {
+    plan.push({ tpl: tplTransport, values: mappedTransportValues(cols(tplTransport), t, idx, r) });
+    rows.transport.push(r);
+    r++;
+  });
+  rows.last = r - 1;
+  return { plan, rows, m };
+}
+
 function itemMerges(ws: ExcelJS.Worksheet, rows: TableRows) {
   for (const { first, cong } of rows.items) {
     ws.mergeCellsWithoutStyle(`A${first}:A${cong}`);
   }
 }
 
-/** Giá trị: table + totals. Returns the row of the after-tax total. */
-function fillGiaTri(ws: ExcelJS.Worksheet, input: HsttInput, totals: HsttTotals): number {
-  const { plan, rows, m } = tablePlan(ws, input, true);
+/** Cells of the Giá trị totals (column + rows), referenced by the other sheets. */
+interface GiaTriTotals {
+  col: string;
+  before: number;
+  vat: number;
+  after: number;
+}
+
+/** Giá trị: table + totals. */
+function fillGiaTri(ws: ExcelJS.Worksheet, input: HsttInput, totals: HsttTotals): GiaTriTotals {
+  const map = columnMap(ws);
+  const mapped = map.size > 0;
+  const { plan, rows, m } = mapped ? mappedTablePlan(ws, input, map) : tablePlan(ws, input, true);
   const secI = marker(m, "section:thiet-bi", ws.name);
+  const tplFirst = marker(m, "row:dong-dau", ws.name);
   const tplBefore = marker(m, "total:truoc-thue", ws.name);
   const tplVat = marker(m, "total:vat", ws.name);
   const tplAfter = marker(m, "total:sau-thue", ws.name);
+  // Every amount is in one column (checked with the template): J, or the column of {{tb.thanh_tien}}.
+  const col = mapped ? (map.get(tplFirst)?.get("tb.thanh_tien") ?? "J") : "J";
 
   const firstData = secI + 1;
-  const range = `J${firstData}:J${rows.last}`;
-  plan[0].values = { J: { formula: `SUBTOTAL(9,${range})`, result: totals.beforeTax } };
+  const range = `${col}${firstData}:${col}${rows.last}`;
+  plan[0].values = { ...plan[0].values, [col]: { formula: `SUBTOTAL(9,${range})`, result: totals.beforeTax } };
 
   let r = secI + plan.length;
   const before = r++;
-  plan.push({ tpl: tplBefore, values: { J: { formula: `SUBTOTAL(9,${range})`, result: totals.beforeTax } } });
+  plan.push({ tpl: tplBefore, values: { [col]: { formula: `SUBTOTAL(9,${range})`, result: totals.beforeTax } } });
   const vat = r++;
   plan.push({
     tpl: tplVat,
-    values: { J: { formula: `ROUND(J${before}*${String(input.contract.vatPercent)}%,0)`, result: totals.vat } },
+    values: { [col]: { formula: `ROUND(${col}${before}*${String(input.contract.vatPercent)}%,0)`, result: totals.vat } },
   });
   const deductionRows: number[] = [];
   for (const d of input.deductions) {
     deductionRows.push(r++);
-    plan.push({ tpl: tplVat, values: { A: d.label, J: d.amount } });
+    plan.push({ tpl: tplVat, values: { A: d.label, [col]: d.amount } });
   }
   const after = r++;
   plan.push({
     tpl: tplAfter,
     values: {
-      J: {
-        formula: `J${before}+J${vat}${deductionRows.map((x) => `-J${x}`).join("")}`,
+      [col]: {
+        formula: `${col}${before}+${col}${vat}${deductionRows.map((x) => `-${col}${x}`).join("")}`,
         result: totals.afterTax,
       },
     },
   });
 
   rebuildRegion(ws, secI, tplAfter, plan);
-  itemMerges(ws, rows);
-  return after;
+  if (!mapped) itemMerges(ws, rows);
+  return { col, before, vat, after };
 }
 
 function fillKhoiLuong(ws: ExcelJS.Worksheet, input: HsttInput) {
-  const { plan, rows, m } = tablePlan(ws, input, false);
+  const map = columnMap(ws);
+  const mapped = map.size > 0;
+  const { plan, rows, m } = mapped ? mappedTablePlan(ws, input, map) : tablePlan(ws, input, false);
   rebuildRegion(ws, marker(m, "section:thiet-bi", ws.name), marker(m, "row:van-chuyen", ws.name), plan);
-  itemMerges(ws, rows);
+  if (!mapped) itemMerges(ws, rows);
 }
 
 // ───────────── Xác nhận công nợ (XNCN) ─────────────
@@ -693,7 +942,7 @@ export async function buildHstt(
   const wb = new ExcelJS.Workbook();
   const buf = Buffer.isBuffer(template) ? template : Buffer.from(template as ArrayBuffer);
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  const { roles, guides, issues } = inspectWorkbook(wb);
+  const { roles, common, guides, issues } = inspectWorkbook(wb);
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
   for (const ws of guides) wb.removeWorksheet(ws.id);
@@ -716,14 +965,17 @@ export async function buildHstt(
       roles.delete(other);
     }
   }
+  if (!range && !input.cumulative && usesCumulative(wb)) {
+    throw new HsttCumulativeMissingError(input.cumulativeMissingMonth ?? null);
+  }
   const sheet = (role: SheetRole) => roles.get(role);
   const dccn = sheet("dccn");
   const xncn = sheet("xncn");
   const giaTri = sheet("gia-tri");
   const khoiLuong = sheet("khoi-luong");
 
-  if (range) for (const ws of roles.values()) rewriteMonthForRange(ws);
-  const afterRow = giaTri ? fillGiaTri(giaTri, input, totals) : null;
+  if (range) for (const ws of [...roles.values(), ...common]) rewriteMonthForRange(ws);
+  const giaTriTotals = giaTri ? fillGiaTri(giaTri, input, totals) : null;
   if (khoiLuong) fillKhoiLuong(khoiLuong, input);
 
   const { company: b, customer: a } = input;
@@ -761,10 +1013,21 @@ export async function buildHstt(
     "cn.tam_ung_so": groupDigits(input.debt.advances.reduce((s, v) => s + v, 0)),
     "cn.bang_chu": amountInWords(closing),
     "dntt.bang_chu": amountInWords(totals.afterTax),
+    "ky.so": input.cumulative ? String(input.cumulative.periodNo).padStart(2, "0") : "",
+    "ky.tu_truoc": dmy(addDays(input.period.from, -1)),
   };
   // Without a Giá trị sheet the amounts are plain numbers instead of references.
-  const afterRef: ExcelJS.CellValue =
-    giaTri && afterRow ? { formula: `${quoteSheet(giaTri.name)}!J${afterRow}`, result: totals.afterTax } : totals.afterTax;
+  const giaTriRef = (row: "before" | "vat" | "after", result: number): ExcelJS.CellValue =>
+    giaTri && giaTriTotals
+      ? { formula: `${quoteSheet(giaTri.name)}!${giaTriTotals.col}${giaTriTotals[row]}`, result }
+      : result;
+  const afterRef = giaTriRef("after", totals.afterTax);
+  const prev = input.cumulative?.previous ?? null;
+  /** Previous cumulative + this period's cell (a reference when there is a Giá trị sheet). */
+  const plusPrev = (base: number, ref: ExcelJS.CellValue, result: number): ExcelJS.CellValue => {
+    if (ref && typeof ref === "object" && "formula" in ref) return { formula: `${base}+${ref.formula}`, result };
+    return result;
+  };
 
   const cells: Record<string, ExcelJS.CellValue> = {
     "cn.tam_ung": sumFormula(input.debt.advances),
@@ -773,6 +1036,17 @@ export async function buildHstt(
     "cn.thanh_toan": input.debt.paid,
     "cn.no_cuoi_ky": closing,
     "dntt.so_tien": afterRef,
+    "ky_nay.truoc_thue": giaTriRef("before", totals.beforeTax),
+    "ky_nay.vat": giaTriRef("vat", totals.vat),
+    "ky_nay.sau_thue": afterRef,
+    "lk.truoc.truoc_thue": prev ? prev.beforeTax : null,
+    "lk.truoc.sau_thue": prev ? prev.afterTax : null,
+    "lk.ky_nay.truoc_thue": prev
+      ? plusPrev(prev.beforeTax, giaTriRef("before", totals.beforeTax), prev.beforeTax + totals.beforeTax)
+      : null,
+    "lk.ky_nay.sau_thue": prev ? plusPrev(prev.afterTax, afterRef, prev.afterTax + totals.afterTax) : null,
+    "dat_coc.tong": input.debt.advances.reduce((s, v) => s + v, 0),
+    "khau_tru.tong": totals.deductions,
   };
   // ĐCCN: line 5 = line 2 + line 3 - line 4, by cell reference when all three are on that sheet.
   const noDau = placeholderCell(dccn, "cn.no_dau_ky");
@@ -807,7 +1081,7 @@ export async function buildHstt(
     fillXncn(xncn, ledger, afterRef);
   }
 
-  const filled = [...roles.values()];
+  const filled = [...roles.values(), ...common];
   for (const ws of filled) fitWrappedRows(ws, fillPlaceholders(ws, text, ws === dccn ? dccnCells : cells));
   // The hand-made Khối lượng prints from its "CỘNG HÒA…" line (no blank rows on top).
   if (khoiLuong) printFromRow(khoiLuong, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");
