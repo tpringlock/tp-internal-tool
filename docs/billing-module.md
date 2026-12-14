@@ -97,6 +97,14 @@ Kế hoạch và khảo sát file làm tay: `docs/hstt/hstt-export-plan.md` (m�
 | `hstt-export.ts`, `hstt-text.ts` | Điền file mẫu; câu "Căn cứ…" và tên file. |
 | `app/actions/billing-hstt.ts` | Action: công ty, khách hàng, tab HSTT hợp đồng, dữ liệu kỳ. |
 
+### Nhập / xuất hợp đồng bằng Excel
+
+Trang `/billing/contracts/import` (kế toán + admin), nút **Nhập Excel** / **Xuất Excel** ở danh sách hợp đồng, **Xuất Excel hợp đồng này** ở trang hợp đồng (cả Chỉ xem).
+- **Một file cho cả hợp đồng**, mỗi sheet một loại dữ liệu, dòng nào cũng có Mã kho (`lib/billing/contract-sheet.ts`): `HOP_DONG` (thông tin hợp đồng + tab HSTT, Bên A tìm theo mã hoặc MST đối tác), `VAN_CHUYEN`, `TAM_UNG`, `LICH_SU_CONG_NO`, `DON_GIA` (bố cục file giá, không có cột Tên kho / Số HĐ / Khách hàng).
+- **Quy tắc:** sheet / cột vắng = giữ; ô trống = xóa, trừ các ô không thể trống (Có/Không, ngày đầu kỳ, VAT, khách hàng, công trình, loại HĐ) = giữ. Mã kho có trong một sheet danh sách thì danh sách đó được thay toàn bộ (dòng chỉ có Mã kho = xóa hết). Mã kho chưa có hợp đồng thì tạo mới. Xe đã dùng trong kỳ thì chuyển sang không dùng thay vì xóa. Lịch sử công nợ phải khớp nợ đầu kỳ.
+- **Code:** `contract-import.ts` (đọc + đối chiếu + payload, test `contract-import.test.ts`), `contract-export.ts` (xuất / file mẫu, cùng bố cục), `contract-import-server.ts` (đọc trạng thái hiện tại), actions `app/actions/billing-contract-import.ts` (xem trước → xác nhận; xác nhận đọc lại file, so dấu vân tay với bản xem trước), route `/api/billing/contracts/{template,export}`.
+- **Ghi một lần:** RPC `billing_import_contracts` (**0058**, nháp ở `supabase/drafts/`, chờ duyệt): kiểm tra dữ liệu không đổi kể từ lúc xem trước (`updated_at`, số dòng), ghi hợp đồng, HSTT, danh sách, rồi gọi `billing_import_price_lines` trong cùng transaction. Lỗi ở đâu cũng không ghi gì. Chưa apply 0058 thì xem trước và xuất chạy được, bấm Xác nhận báo lỗi.
+
 ### Mẫu HSTT riêng cho khách (GĐ4)
 
 Hướng dẫn cho kế toán: `docs/hstt/cach-tu-lam-mau.md`. Admin tải mẫu `.xlsx` riêng lên `/billing/templates`, kế toán/admin gán mẫu cho hợp đồng ở tab HSTT; nút **Tải HSTT** dùng phiên bản mới nhất của mẫu đã gán, không gán thì dùng mẫu chuẩn.

@@ -38,7 +38,7 @@ export const MODULE_NAMESPACES = {
   ],
   // Partner catalogue (0050); "Admin" for the shared client / project controls.
   partners: ["Admin", "Partners"],
-  billing: ["Billing", "BillingFiles", "BillingNav", "BillingPresets", "BillingAlerts", "BillingPrices", "BillingReports", "DocWorkspace", "Hstt", "HsttTemplates"],
+  billing: ["Billing", "BillingFiles", "ContractImport", "BillingNav", "BillingPresets", "BillingAlerts", "BillingPrices", "BillingReports", "DocWorkspace", "Hstt", "HsttTemplates"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ClientModule = keyof typeof MODULE_NAMESPACES;
