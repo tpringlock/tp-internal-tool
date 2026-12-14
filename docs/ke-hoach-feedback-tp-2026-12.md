@@ -388,7 +388,9 @@ Hiện không còn câu hỏi mở cho đợt 1.
 **Câu hỏi:**
 1. Có cảnh báo nào nên **chặn** xác nhận không (ví dụ tồn âm trong kỳ), hay chỉ nhắc?
 
-### A6. HSTT theo mẫu riêng của khách (đổi phạm vi 14/12/2026, chờ anh xác nhận)
+### A6. HSTT theo mẫu riêng của khách (đổi phạm vi 14/12/2026, anh đã xác nhận)
+
+Thiết kế chi tiết (nháp, chờ duyệt): `docs/thiet-ke-a6-mau-khach.md`. SQL nháp: `supabase/drafts/0057_billing_contract_quantities.sql`.
 
 Bản nháp 10/12 hiểu A6 là "TP đi thuê". Anh gửi 3 bộ hồ sơ mẫu ngày 14/12 (Đông Hòa T11, Thacons T09–T10, VINA2 T09–T11). Trong cả 3 bộ, **TP là bên cho thuê** (Bên A), đối tác là bên thuê, hóa đơn do TP xuất. Từ phía khách, TP là "nhà cung cấp" của họ. Vì vậy em đề xuất đổi A6 thành: **làm HSTT theo mẫu khách bắt buộc**, còn mặc định vẫn dùng mẫu TP tự làm. Phần "TP đi thuê" chuyển xuống "Để sau".
 
@@ -476,7 +478,7 @@ Bản nháp 10/12 hiểu A6 là "TP đi thuê". Anh gửi 3 bộ hồ sơ mẫu 
 |---|---|---|
 | 0055 | D1 | Bộ phận, người ↔ bộ phận, khóa học ↔ bộ phận, RLS |
 | 0056 | C5 | Số phiếu + ngày trên `documents`, quyền tải biên bản |
-| 0057 | A6 | Số lượng theo hợp đồng + hệ số quy đổi trên dòng bảng giá (nếu anh duyệt phạm vi mới) |
+| 0057 | A6 | Số lượng theo hợp đồng / phụ lục (bảng riêng) + số ngày hợp đồng. Quy đổi cây → mét để 0058 nếu cần |
 
 ---
 
