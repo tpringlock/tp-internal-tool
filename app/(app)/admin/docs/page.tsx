@@ -40,6 +40,23 @@ const endpoints: Endpoint[] = [
   },
   {
     method: "GET",
+    path: "/api/s/[code]",
+    description:
+      "Công khai: tệp của link chia sẻ ngắn (1 file, folder đối tác hoặc bộ nhiều file). Với folder và bộ file, tệp phải thuộc link.",
+    auth: "Mã link ngắn",
+    params: "?doc=<id> (folder, bộ file), ?dl=1 để tải xuống",
+    response: "File stream",
+  },
+  {
+    method: "GET",
+    path: "/api/feedback/attachments/[id]",
+    description:
+      "Ảnh chụp màn hình của góp ý (F1). Chỉ người gửi, người xử lý và admin xem được (RLS); trả ảnh inline, nosniff.",
+    auth: "Đăng nhập",
+    response: "Ảnh PNG / JPEG / WebP",
+  },
+  {
+    method: "GET",
     path: "/api/share/[token]",
     description: "Công khai: trả về PDF tài liệu được chia sẻ qua token.",
     auth: "Token chia sẻ",
@@ -113,11 +130,13 @@ const actionGroups: ActionGroup[] = [
     ],
   },
   {
-    title: "Dự án & Khách hàng — app/actions/projects.ts, clients.ts",
+    title: "Dự án & Đối tác — app/actions/projects.ts, clients.ts, partners.ts",
     actions: [
       { name: "addProject / editProject", description: "Quản lý dự án." },
       { name: "assignMember / unassignMember", description: "Gán / gỡ thành viên khỏi dự án." },
-      { name: "addClient / editClient", description: "Quản lý thư mục khách hàng." },
+      { name: "addClient / deleteClient", description: "Tạo nhanh công ty từ Tài liệu; xóa (admin)." },
+      { name: "createPartner / updatePartner", description: "Thêm, sửa đối tác (admin, manager, kế toán)." },
+      { name: "previewPartnerImport / confirmPartnerImport", description: "Nhập danh mục đối tác từ Excel (xem trước rồi lưu)." },
     ],
   },
   {

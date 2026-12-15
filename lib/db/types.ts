@@ -14,6 +14,7 @@ import type {
   PriceLinePayload,
 } from "@/lib/billing/price-import";
 import type { TemplateReport } from "@/lib/billing/hstt-template";
+import type { ContractImportCounts, PayloadContract } from "@/lib/billing/contract-import";
 
 /**
  * billing_viewer ("Chỉ xem", 0033): read-only access to /billing; elsewhere
@@ -29,7 +30,14 @@ export type DocType =
   | "debt_reconciliation"
   | "handover_minutes"
   | "correspondence"
-  | "meeting_minutes";
+  | "meeting_minutes"
+  // 0052 (C2): usable in every zone.
+  | "decision"
+  | "license"
+  | "other";
+
+/** Document zone (0052): Hành chính / Khách hàng / Nhà cung cấp. */
+export type DocumentZone = "admin" | "customer" | "supplier";
 
 export type CourseStatus = "draft" | "published";
 
@@ -47,17 +55,78 @@ export type Profile = {
   updated_at: string;
 };
 
+/**
+ * A partner (0050): customer and/or supplier. Shared by Documents (the
+ * "công ty" above projects) and Billing (Bên A of the HSTT). Text fields are
+ * null when empty.
+ */
 export type Client = {
   id: string;
+  /** "Tên công ty (in hoa)", printed as Bên A. */
   name: string;
   code: string;
   address: string | null;
   tax_code: string | null;
   phone: string | null;
+  /** "Tên công ty (chữ thường)": the HSTT "Căn cứ" sentence; falls back to name. */
+  name_normal: string | null;
+  /** HSTT file name "HSTT T08.2026 - {short_name} - TP.xlsx". */
+  short_name: string | null;
+  email: string | null;
+  bank_account: string | null;
+  bank_name: string | null;
+  representative: string | null;
+  representative_title: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  misa_code: string | null;
+  note: string | null;
+  is_customer: boolean;
+  is_supplier: boolean;
+  /** B3 relations with TP (suppliers only). */
+  rents_to_tp: boolean;
+  rents_from_tp: boolean;
+  trades_with_tp: boolean;
   created_by: string | null;
+  updated_by: string | null;
   created_at: string;
   updated_at: string;
 };
+
+/**
+ * One row of partners_import (0050): id null = insert; otherwise an update
+ * where an absent key keeps the current value and null clears it.
+ */
+export type PartnerImportPayload = { id: string | null } & Partial<
+  Pick<
+    Client,
+    | "code"
+    | "name"
+    | ClientTextField
+    | "is_customer"
+    | "is_supplier"
+    | "rents_to_tp"
+    | "rents_from_tp"
+    | "trades_with_tp"
+  >
+>;
+
+/** Columns of Client that hold optional text (null = empty). */
+export type ClientTextField =
+  | "address"
+  | "tax_code"
+  | "phone"
+  | "name_normal"
+  | "short_name"
+  | "email"
+  | "bank_account"
+  | "bank_name"
+  | "representative"
+  | "representative_title"
+  | "contact_name"
+  | "contact_phone"
+  | "misa_code"
+  | "note";
 
 export type Project = {
   id: string;
@@ -65,6 +134,8 @@ export type Project = {
   code: string;
   client_id: string;
   status: "active" | "archived";
+  /** Construction site address (0050). */
+  address: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -79,10 +150,14 @@ export type ProjectMember = {
 
 export type DocumentRow = {
   id: string;
-  project_id: string;
+  /** Folder the document is filed in (0052). */
+  folder_id: string;
+  /** Mirror of the folder's project, filled by a trigger; null outside projects (0052). */
+  project_id: string | null;
   doc_type: DocType;
   canonical_name: string;
   storage_path: string;
+  /** One of DOCUMENT_MIME_TYPES (lib/documents/file-types.ts; 0051). */
   mime_type: string;
   file_size: number;
   signed_attested: boolean;
@@ -90,10 +165,37 @@ export type DocumentRow = {
   created_at: string;
 };
 
+/**
+ * Folder tree (0052). A child inherits zone / client / project from its
+ * parent (trigger). A project's root folder has project_id set, no parent and
+ * no name (the UI shows the project's name).
+ */
+export type DocumentFolder = {
+  id: string;
+  zone: DocumentZone;
+  client_id: string | null;
+  project_id: string | null;
+  parent_id: string | null;
+  name: string | null;
+  depth: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Users allowed to upload / create folders in the Hành chính zone (0052). */
+export type DocumentAdminUploader = {
+  user_id: string;
+  granted_by: string | null;
+  granted_at: string;
+};
+
 export type ShareLink = {
   id: string;
   document_id: string;
   token: string;
+  /** 12-character base62 code for /s/<code> (0053). */
+  short_code: string;
   expires_at: string;
   revoked_at: string | null;
   created_by: string;
@@ -104,9 +206,87 @@ export type FolderShareLink = {
   id: string;
   client_id: string;
   token: string;
+  /** 12-character base62 code for /s/<code> (0053). */
+  short_code: string;
   expires_at: string;
   revoked_at: string | null;
   created_by: string;
+  created_at: string;
+};
+
+/** Several files of one zone + partner behind one short link (C6, 0053). */
+export type ShareBundle = {
+  id: string;
+  name: string;
+  zone: DocumentZone;
+  /** Null only for the Hành chính zone. */
+  client_id: string | null;
+  short_code: string;
+  expires_at: string;
+  revoked_at: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type ShareBundleItem = {
+  bundle_id: string;
+  document_id: string;
+  position: number;
+};
+
+export type FeedbackKind = "bug" | "idea" | "feature";
+export type FeedbackStatus = "new" | "in_progress" | "done" | "wont_do";
+export type FeedbackModule = "documents" | "academy" | "billing" | "partners" | "admin" | "other";
+
+/** F1 feedback / bug report ticket (0054). */
+export type FeedbackTicket = {
+  id: string;
+  /** Short number shown as #12. */
+  number: number;
+  kind: FeedbackKind;
+  title: string;
+  description: string;
+  module: FeedbackModule;
+  /** Path + query of the page it was sent from. */
+  page_url: string | null;
+  /** Browser details: user agent, viewport, app version. */
+  context: Record<string, unknown>;
+  status: FeedbackStatus;
+  assignee_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  /** Last comment or event (server-managed). */
+  last_activity_at: string;
+  /** When the creator last opened the thread (trigger sets it to now()). */
+  creator_seen_at: string;
+};
+
+/** comment: written by a person; status / assign: written by the trigger. */
+export type FeedbackCommentKind = "comment" | "status" | "assign";
+
+export type FeedbackComment = {
+  id: string;
+  ticket_id: string;
+  author_id: string | null;
+  kind: FeedbackCommentKind;
+  body: string;
+  /** status: { from, to } statuses; assign: { from, to } user ids. */
+  meta: Record<string, unknown>;
+  created_at: string;
+};
+
+export type FeedbackAttachment = {
+  id: string;
+  ticket_id: string;
+  /** Null: attached to the ticket itself. */
+  comment_id: string | null;
+  storage_path: string;
+  file_name: string;
+  mime_type: "image/png" | "image/jpeg" | "image/webp";
+  file_size: number;
+  uploaded_by: string;
   created_at: string;
 };
 
@@ -349,6 +529,8 @@ export type BillingContract = {
   /** A3 day rule (0048): delivery day billed (default), return day billed (default not). */
   count_delivery_day: boolean;
   count_return_day: boolean;
+  /** B4 (0050): construction site this contract belongs to. */
+  project_id: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -529,12 +711,19 @@ export type CompanyProfile = {
   dai_dien: string;
   chuc_vu: string;
   noi_lap: string;
+  /** Contact details for the share pages' footer (0051); not printed on the HSTT. */
+  email: string;
+  website: string;
+  zalo: string;
   updated_by: string | null;
   created_at: string;
   updated_at: string;
 };
 
-/** Bên A. One customer can have several contracts. */
+/**
+ * Bên A before 0050. Frozen (read-only) since 0050: Bên A now lives in
+ * clients; client_id records where each row went.
+ */
 export type BillingCustomer = {
   id: string;
   ten_in_hoa: string;
@@ -549,6 +738,7 @@ export type BillingCustomer = {
   dai_dien: string;
   chuc_vu: string;
   note: string;
+  client_id: string | null;
   created_by: string | null;
   updated_by: string | null;
   created_at: string;
@@ -558,7 +748,10 @@ export type BillingCustomer = {
 /** HSTT fields of a contract (1:1 with billing_contracts, optional). */
 export type BillingContractHstt = {
   contract_id: string;
+  /** Bên A before 0050 (billing_customers); no longer written. */
   customer_id: string | null;
+  /** Bên A (clients) since 0050. */
+  client_id: string | null;
   contract_type: string;
   contract_date: string | null;
   du_an_ten: string;
@@ -796,12 +989,25 @@ export interface Database {
       >;
       clients: Table<
         Client,
-        Insert<Client, "id" | "created_at" | "updated_at" | "created_by" | "address" | "tax_code" | "phone">,
+        Insert<
+          Client,
+          | "id"
+          | "created_at"
+          | "updated_at"
+          | "created_by"
+          | "updated_by"
+          | ClientTextField
+          | "is_customer"
+          | "is_supplier"
+          | "rents_to_tp"
+          | "rents_from_tp"
+          | "trades_with_tp"
+        >,
         Partial<Client>
       >;
       projects: Table<
         Project,
-        Insert<Project, "id" | "created_at" | "updated_at" | "created_by" | "status">,
+        Insert<Project, "id" | "created_at" | "updated_at" | "created_by" | "status" | "address">,
         Partial<Project>
       >;
       project_members: Table<
@@ -811,18 +1017,64 @@ export interface Database {
       >;
       documents: Table<
         DocumentRow,
-        Insert<DocumentRow, "id" | "created_at" | "mime_type">,
+        // project_id is filled from the folder by a trigger (0052).
+        Insert<DocumentRow, "id" | "created_at" | "mime_type" | "project_id">,
         Partial<DocumentRow>
+      >;
+      document_folders: Table<
+        DocumentFolder,
+        // zone / client / project / depth are inherited from the parent (trigger).
+        Insert<
+          DocumentFolder,
+          "id" | "created_at" | "updated_at" | "depth" | "client_id" | "project_id" | "parent_id" | "name" | "created_by"
+        >,
+        Partial<Pick<DocumentFolder, "name">>
+      >;
+      document_admin_uploaders: Table<
+        DocumentAdminUploader,
+        Insert<DocumentAdminUploader, "granted_at">,
+        Partial<DocumentAdminUploader>
       >;
       share_links: Table<
         ShareLink,
-        Insert<ShareLink, "id" | "created_at" | "token" | "revoked_at">,
+        Insert<ShareLink, "id" | "created_at" | "token" | "short_code" | "revoked_at">,
         Partial<ShareLink>
       >;
       folder_share_links: Table<
         FolderShareLink,
-        Insert<FolderShareLink, "id" | "created_at" | "token" | "revoked_at">,
+        Insert<FolderShareLink, "id" | "created_at" | "token" | "short_code" | "revoked_at">,
         Partial<FolderShareLink>
+      >;
+      share_bundles: Table<
+        ShareBundle,
+        // No insert policy: bundles are created by share_bundle_create().
+        Record<string, never>,
+        // Only revoked_at may change (trigger share_bundles_freeze).
+        Partial<Pick<ShareBundle, "revoked_at">>
+      >;
+      share_bundle_items: Table<ShareBundleItem, Record<string, never>, Record<string, never>>;
+      feedback_tickets: Table<
+        FeedbackTicket,
+        Pick<FeedbackTicket, "kind" | "title" | "created_by"> &
+          Partial<Pick<FeedbackTicket, "description" | "module" | "page_url" | "context">>,
+        // Trigger feedback_tickets_guard decides who may change which field.
+        Partial<
+          Pick<
+            FeedbackTicket,
+            "kind" | "title" | "description" | "module" | "status" | "assignee_id" | "creator_seen_at"
+          >
+        >
+      >;
+      feedback_comments: Table<
+        FeedbackComment,
+        // People only write comments; status / assign rows come from the trigger.
+        Pick<FeedbackComment, "ticket_id" | "author_id" | "body">,
+        Record<string, never>
+      >;
+      feedback_attachments: Table<
+        FeedbackAttachment,
+        Insert<FeedbackAttachment, "id" | "created_at" | "comment_id">,
+        Record<string, never>
       >;
       activity_log: Table<
         ActivityLog,
@@ -998,6 +1250,7 @@ export interface Database {
           | "misa_kho_name"
           | "count_delivery_day"
           | "count_return_day"
+          | "project_id"
           | "created_by"
           | "created_at"
           | "updated_at"
@@ -1114,6 +1367,7 @@ export interface Database {
           | "dai_dien"
           | "chuc_vu"
           | "note"
+          | "client_id"
           | "created_by"
           | "updated_by"
           | "created_at"
@@ -1126,6 +1380,7 @@ export interface Database {
         Insert<
           BillingContractHstt,
           | "customer_id"
+          | "client_id"
           | "contract_type"
           | "contract_date"
           | "du_an_ten"
@@ -1240,9 +1495,25 @@ export interface Database {
       };
     };
     Functions: {
+      share_bundle_create: {
+        Args: { p_name: string; p_expires_at: string; p_document_ids: string[] };
+        Returns: { id: string; short_code: string }[];
+      };
+      public_company_contact: {
+        Args: Record<string, never>;
+        Returns: Pick<CompanyProfile, "ten_thuong" | "dia_chi" | "dien_thoai" | "email" | "website" | "zalo">[];
+      };
       document_counts_by_client: {
         Args: Record<string, never>;
         Returns: { client_id: string; client_name: string; doc_count: number }[];
+      };
+      document_folder_stats: {
+        Args: Record<string, never>;
+        Returns: { folder_id: string; doc_count: number; byte_sum: number }[];
+      };
+      document_counts_by_partner_zone: {
+        Args: Record<string, never>;
+        Returns: { zone: DocumentZone; client_id: string; client_name: string; doc_count: number }[];
       };
       document_stats_by_project: {
         Args: { p_client_id: string };
@@ -1252,9 +1523,22 @@ export interface Database {
         Args: { p_contract_id: string; p_lines: PriceLinePayload[] };
         Returns: undefined;
       };
+      partners_import: {
+        Args: { p_rows: PartnerImportPayload[] };
+        Returns: { inserted: number; updated: number };
+      };
       billing_import_price_lines: {
         Args: { p_import: PriceImportPayload };
         Returns: PriceImportCounts & { import_id: string };
+      };
+      /** 0058 (draft): whole contracts from the Excel import, in one transaction. */
+      billing_import_contracts: {
+        Args: { p_import: { contracts: PayloadContract[]; prices: PriceImportPayload | null } };
+        Returns: Omit<ContractImportCounts, "contracts_updated"> & {
+          contracts_updated: number;
+          vehicles_deactivated: number;
+          prices: (PriceImportCounts & { import_id: string }) | null;
+        };
       };
       billing_add_month_file: {
         Args: {

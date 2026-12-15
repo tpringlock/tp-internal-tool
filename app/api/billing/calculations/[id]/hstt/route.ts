@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { requireBillingViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
-import { HsttDebtFormMissingError, buildHstt } from "@/lib/billing/hstt-export";
+import { HsttCumulativeMissingError, HsttDebtFormMissingError, buildHstt } from "@/lib/billing/hstt-export";
 import { DEFAULT_DEBT_FORM, parseDebtForm } from "@/lib/billing/hstt-placeholders";
 import { missingMessage } from "@/lib/billing/hstt-data";
 import { loadHsttContext, toHsttInput } from "@/lib/billing/hstt-server";
@@ -76,6 +76,15 @@ export async function GET(
     if (e instanceof HsttDebtFormMissingError) {
       return text(
         tt("errDebtFormMissing", { name: template.template?.name ?? tt("standard"), form: t(`debtForm.${debtForm}`) }),
+        409,
+      );
+    }
+    if (e instanceof HsttCumulativeMissingError) {
+      const name = template.template?.name ?? tt("standard");
+      return text(
+        e.missingMonth
+          ? tt("errCumulativeMissing", { name, month: `${e.missingMonth.slice(5, 7)}/${e.missingMonth.slice(0, 4)}` })
+          : tt("errCumulativeUnknown", { name }),
         409,
       );
     }

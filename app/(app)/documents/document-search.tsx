@@ -10,7 +10,9 @@ import { Spinner } from "@/components/ui/spinner";
 interface Suggestion {
   id: string;
   canonicalName: string;
-  clientId: string;
+  /** Folder page with the file highlighted (C2). */
+  href: string;
+  /** Partner name, or "Hành chính". */
   clientName: string;
 }
 
@@ -79,9 +81,7 @@ export function DocumentSearch() {
   function go(s: Suggestion) {
     setOpen(false);
     setQ("");
-    router.push(
-      `/documents/clients/${s.clientId}?highlight=${s.id}#file-${s.id}`,
-    );
+    router.push(s.href);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

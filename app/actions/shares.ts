@@ -78,4 +78,5 @@ export async function revokeShareLink(formData: FormData): Promise<void> {
   });
 
   if (documentId) revalidatePath(`/documents/${documentId}`);
+  revalidatePath("/admin/shares");
 }

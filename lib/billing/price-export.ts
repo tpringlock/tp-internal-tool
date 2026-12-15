@@ -66,13 +66,27 @@ export function buildPriceWorkbook(rows: readonly PriceExportRow[], opts: PriceW
     cell.font = { size: 11 };
   });
 
-  // --- DON_GIA -------------------------------------------------------------------
+  addPriceSheet(wb, rows);
+  return wb;
+}
+
+/**
+ * Adds the DON_GIA sheet (import layout) to a workbook; also used by the
+ * contract export, which leaves out the contract header columns (`omit`):
+ * those are written once per contract in HOP_DONG.
+ */
+export function addPriceSheet(
+  wb: ExcelJS.Workbook,
+  rows: readonly PriceExportRow[],
+  omit: readonly PriceColumn["key"][] = [],
+): ExcelJS.Worksheet {
+  const COLUMNS = PRICE_COLUMNS.filter((c) => !omit.includes(c.key));
   const ws = wb.addWorksheet(PRICE_SHEET, { views: [{ state: "frozen", ySplit: 1, topLeftCell: "A2", activeCell: "A1" }] });
-  ws.columns = PRICE_COLUMNS.map((c) => ({ width: c.width }));
+  ws.columns = COLUMNS.map((c) => ({ width: c.width }));
 
   const header = ws.getRow(1);
   header.height = 32;
-  PRICE_COLUMNS.forEach((c, i) => {
+  COLUMNS.forEach((c, i) => {
     const cell = header.getCell(i + 1);
     cell.value = c.header;
     cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -83,7 +97,7 @@ export function buildPriceWorkbook(rows: readonly PriceExportRow[], opts: PriceW
 
   rows.forEach((r, i) => {
     const row = ws.getRow(i + 2);
-    PRICE_COLUMNS.forEach((c, j) => {
+    COLUMNS.forEach((c, j) => {
       const cell = row.getCell(j + 1);
       const v = r[c.key];
       cell.value = v === "" || v === null ? null : v;
@@ -93,8 +107,8 @@ export function buildPriceWorkbook(rows: readonly PriceExportRow[], opts: PriceW
   });
 
   const last = rows.length + 1;
-  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: PRICE_COLUMNS.length } };
-  const priceCol = String.fromCharCode(65 + PRICE_COLUMNS.findIndex((c) => c.key === "unit_price"));
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: last, column: COLUMNS.length } };
+  const priceCol = String.fromCharCode(65 + COLUMNS.findIndex((c) => c.key === "unit_price"));
   // Range validation (one rule for H2:H5000, like the template). exceljs
   // supports it at runtime but its type definitions don't declare it.
   const validations = (ws as unknown as { dataValidations: { add(range: string, v: ExcelJS.DataValidation): void } })
@@ -108,7 +122,7 @@ export function buildPriceWorkbook(rows: readonly PriceExportRow[], opts: PriceW
     error: "Đơn giá phải là số nguyên ≥ 0",
   });
 
-  return wb;
+  return ws;
 }
 
 export async function priceWorkbookBuffer(rows: readonly PriceExportRow[], opts?: PriceWorkbookOptions): Promise<Buffer> {

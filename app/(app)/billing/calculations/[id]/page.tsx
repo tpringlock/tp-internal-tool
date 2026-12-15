@@ -35,6 +35,8 @@ import { DebtFlowMenu } from "./debt-flow-menu";
 import { HsttDownload } from "./hstt-download";
 import { RentItemCards, RentSummaryTable } from "../../rent-result-tables";
 import { dayRulesOf } from "@/lib/billing/day-rules";
+import { attentionCount } from "@/lib/billing/alert-list";
+import { CalcChecksPanel } from "../../calc-checks-panel";
 
 export default async function CalculationPage({
   params,
@@ -90,6 +92,8 @@ export default async function CalculationPage({
   const fractional = hasFractionalQuantities(result);
   // Only a billing-month draft of a real contract with whole quantities.
   const confirmable = !!monthLabel && !isDemo && !fractional;
+  // A5: open checks are mentioned in the confirm dialog, never blocking.
+  const attention = attentionCount(result.checks, result.warnings);
   // HSTT block: billing months (with the period data and the debt statement)
   // and custom date ranges (A4: ĐNTT + Giá trị + Khối lượng only).
   const range = !calc.period_month;
@@ -233,10 +237,25 @@ export default async function CalculationPage({
                     id={calc.id}
                     label={t("confirm")}
                     title={t("confirmTitle")}
-                    body={t("confirmBody", {
-                      month: monthLabel,
-                      total: formatNumber(toAmount(calc.total_amount)),
-                    })}
+                    body={
+                      attention > 0 ? (
+                        <>
+                          <span className="mb-2 flex items-start gap-2 font-semibold text-amber-800">
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                            {t("confirmWithChecks", { count: attention })}
+                          </span>
+                          {t("confirmBody", {
+                            month: monthLabel,
+                            total: formatNumber(toAmount(calc.total_amount)),
+                          })}
+                        </>
+                      ) : (
+                        t("confirmBody", {
+                          month: monthLabel,
+                          total: formatNumber(toAmount(calc.total_amount)),
+                        })
+                      )
+                    }
                     confirmLabel={t("confirm")}
                     variant="primary"
                     icon={<CheckCircle2 className="h-4 w-4" aria-hidden />}
@@ -288,24 +307,8 @@ export default async function CalculationPage({
         <Alert tone="info">{t("rangeNotConfirmable")}</Alert>
       )}
 
-      {result.warnings.length > 0 && (
-        <div
-          role="alert"
-          className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-        >
-          <p className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
-            {t("warningsTitle", { count: result.warnings.length })}
-          </p>
-          <ul className="mt-2 list-disc space-y-1 pl-6">
-            {result.warnings.map((w, i) => (
-              <li key={i} className="break-words">
-                {w}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* A5: what to look at before confirming (reminders, never blocking). */}
+      <CalcChecksPanel checks={result.checks} warnings={result.warnings} />
 
       {hstt && calc.period_month && (
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">

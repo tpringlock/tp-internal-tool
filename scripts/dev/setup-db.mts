@@ -14,7 +14,9 @@
  * which new Supabase projects no longer grant by default; see that file).
  *
  * The connection string is passed on the command line of the child process
- * only; it is never printed.
+ * only; it is never printed. npm (loglevel "notice", npm 11) echoes every
+ * command npx runs, password included, so the child npx runs with loglevel
+ * "warn".
  */
 import { spawnSync } from "node:child_process";
 import { checkDevTarget, refFromDatabaseUrl, refFromSupabaseUrl } from "../../lib/dev/target";
@@ -40,13 +42,17 @@ const dryRun = process.argv.includes("--dry-run");
 // The Supabase CLI won't prompt when run by an agent: --yes is the user's go-ahead.
 const yes = process.argv.includes("--yes") ? ["--yes"] : [];
 console.log(`Database dev: ${target.ref}${dryRun ? " (chỉ liệt kê, không ghi)" : ""}`);
-const res = spawnSync("npx", ["supabase", "db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : yes)], {
-  stdio: "inherit",
-});
+/** Run the Supabase CLI through npx without npm echoing the command line. */
+function supabase(args: string[]) {
+  return spawnSync("npx", ["supabase", ...args], {
+    stdio: "inherit",
+    env: { ...process.env, npm_config_loglevel: "warn" },
+  });
+}
+
+const res = supabase(["db", "push", "--db-url", dbUrl, "--include-all", ...(dryRun ? ["--dry-run"] : yes)]);
 if (res.status !== 0 || dryRun) process.exit(res.status ?? 1);
 
 console.log("\nCấp quyền truy cập bảng cho API (supabase/dev/grant-api-access.sql)…");
-const grants = spawnSync("npx", ["supabase", "db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql", ...yes], {
-  stdio: "inherit",
-});
+const grants = supabase(["db", "query", `--remote=${dbUrl}`, "-f", "supabase/dev/grant-api-access.sql", ...yes]);
 process.exit(grants.status ?? 1);

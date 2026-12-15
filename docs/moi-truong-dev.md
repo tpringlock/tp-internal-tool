@@ -24,7 +24,7 @@ nhánh tính năng ──PR──▶ dev ──(thử trên dev-internal)──�
 1. Mỗi việc làm ở nhánh riêng (`feature/...`), mở PR vào `dev`.
 2. Migration mới: chạy trên DB dev trước (`npm run dev-db:migrate`), thử trên dev-internal.
 3. Ổn thì mở PR `dev` → `main`. Migration lên DB thật vẫn theo quy tắc cũ: gửi SQL duyệt,
-   backup + kiểm tra trước/sau, chủ dự án tự chạy `npx supabase db push`.
+   backup + kiểm tra trước/sau, chủ dự án tự chạy `npx supabase db push --remote`.
 
 ## Việc anh làm (một lần)
 

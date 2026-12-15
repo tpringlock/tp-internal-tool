@@ -13,6 +13,7 @@ import {
   openingDebtFor,
   previousMonth,
   type ConfirmedPeriodDebt,
+  type ConfirmedPeriodValue,
   type HsttTransport,
 } from "./hstt-totals";
 
@@ -109,11 +110,7 @@ export function hsttTransportRows(
     });
 }
 
-/**
- * Confirmed calculations of a contract (billing months) + their period inputs
- * -> the debt chain entries (after-tax total, payment, typed opening debt).
- */
-export function confirmedDebts(p: {
+interface ConfirmedCalcsInput {
   vatPercent: number;
   calcs: readonly { period_month: string | null; period_from: string; total_amount: number | string }[];
   inputs: readonly {
@@ -123,7 +120,10 @@ export function confirmedDebts(p: {
     transport: readonly Pick<SavedPeriodTransport, "trips" | "unit_price" | "charge_mode">[];
     deductions: readonly { amount: number }[];
   }[];
-}): ConfirmedPeriodDebt[] {
+}
+
+/** HSTT totals of each confirmed billing-month calculation, with its period input. */
+function confirmedPeriods(p: ConfirmedCalcsInput) {
   const inputs = new Map(p.inputs.map((i) => [i.period_from, i]));
   return p.calcs
     .filter((c): c is typeof c & { period_month: string } => !!c.period_month)
@@ -143,13 +143,30 @@ export function confirmedDebts(p: {
         vatPercent: p.vatPercent,
         deductions: (i?.deductions ?? []).map((d) => ({ label: "", amount: d.amount })),
       });
-      return {
-        month: c.period_month,
-        afterTax: totals.afterTax,
-        paid: i?.paid_in_period ?? 0,
-        openingOverride: i?.opening_debt_override ?? null,
-      };
+      return { month: c.period_month, totals, input: i };
     });
+}
+
+/**
+ * Confirmed calculations of a contract (billing months) + their period inputs
+ * -> the debt chain entries (after-tax total, payment, typed opening debt).
+ */
+export function confirmedDebts(p: ConfirmedCalcsInput): ConfirmedPeriodDebt[] {
+  return confirmedPeriods(p).map(({ month, totals, input }) => ({
+    month,
+    afterTax: totals.afterTax,
+    paid: input?.paid_in_period ?? 0,
+    openingOverride: input?.opening_debt_override ?? null,
+  }));
+}
+
+/** Same calculations -> their value before / after tax, for the cumulative figures (A6). */
+export function confirmedValues(p: ConfirmedCalcsInput): ConfirmedPeriodValue[] {
+  return confirmedPeriods(p).map(({ month, totals }) => ({
+    month,
+    beforeTax: totals.beforeTax,
+    afterTax: totals.afterTax,
+  }));
 }
 
 export type OpeningDebtSource =

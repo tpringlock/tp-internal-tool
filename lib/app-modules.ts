@@ -42,7 +42,7 @@ export function getModulesForRole(role: UserRole): AppModuleLink[] {
     // land on a section they can use (same targets the old user menu used).
     modules.push({
       id: "admin",
-      href: role === "admin" ? "/admin/users" : "/admin/clients",
+      href: role === "admin" ? "/admin/users" : "/admin/projects",
     });
   }
   return modules;

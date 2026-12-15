@@ -30,3 +30,22 @@ export function canViewBilling(role: UserRole): boolean {
 export function canEditBilling(role: UserRole): boolean {
   return role === "admin" || role === "accountant";
 }
+
+/**
+ * Whether a role may open the partner catalogue (/partners, 0050): the people
+ * who maintain or use it. Admins, managers, accountants and "Chỉ xem".
+ * Employees only see partner names through the Documents module.
+ */
+export function canViewPartners(role: UserRole): boolean {
+  return canManageContent(role) || canViewBilling(role);
+}
+
+/**
+ * Whether a role may add, edit and import partners and construction sites:
+ * admins, managers and accountants. Same rule as the 0050 insert/update
+ * policies on clients and projects (is_content_manager() or
+ * is_billing_user()). Deleting stays admin-only.
+ */
+export function canEditPartners(role: UserRole): boolean {
+  return canManageContent(role) || canEditBilling(role);
+}

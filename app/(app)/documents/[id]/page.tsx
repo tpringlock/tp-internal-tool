@@ -5,13 +5,18 @@ import { requireUser } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { PdfFrame } from "@/components/ui/pdf-frame";
+import { DocumentPreview } from "@/components/document-preview";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { requestOrigin } from "@/lib/site-url";
 import { labelForAction } from "@/lib/activity-labels";
 import { ShareManager, type ShareLinkView } from "./share-manager";
+import { ShareBundleList } from "../share-bundle-list";
+import { shortShareUrl } from "@/lib/documents/share-code";
+import { loadShareBundles } from "@/lib/documents/share-bundles-server";
 import type { DocType } from "@/lib/db/types";
 import { ModuleEyebrow } from "@/components/page-title";
+import { canShareDocument, folderHref, folderLabel } from "@/lib/documents/folders";
+import { loadFolder, loadFolderAccess, loadFolderPath } from "@/lib/documents/folders-server";
 
 interface DocDetail {
   id: string;
@@ -19,7 +24,8 @@ interface DocDetail {
   doc_type: DocType;
   created_at: string;
   file_size: number;
-  projects: { name: string; clients: { name: string } | null } | null;
+  mime_type: string;
+  folder_id: string;
   uploader: { full_name: string } | null;
 }
 
@@ -36,7 +42,7 @@ export default async function DocumentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
   const t = await getTranslations("Documents");
   const dt = await getTranslations("DocTypes");
@@ -49,8 +55,7 @@ export default async function DocumentDetailPage({
       supabase
         .from("documents")
         .select(
-          `id, canonical_name, doc_type, created_at, file_size,
-           projects ( name, clients ( name ) ),
+          `id, canonical_name, doc_type, created_at, file_size, mime_type, folder_id,
            uploader:profiles!documents_uploaded_by_fkey ( full_name )`,
         )
         .eq("id", id)
@@ -67,19 +72,34 @@ export default async function DocumentDetailPage({
         .limit(50),
       supabase
         .from("share_links")
-        .select("id, token, expires_at, revoked_at, created_at")
+        .select("id, short_code, expires_at, revoked_at, created_at")
         .eq("document_id", id)
         .order("created_at", { ascending: false }),
     ]);
 
   if (!doc) notFound();
 
+  // Where it is filed (C2): zone, partner, folder path.
+  const tf = await getTranslations("DocFolders");
+  const [folder, access] = await Promise.all([loadFolder(supabase, doc.folder_id), loadFolderAccess(supabase, user)]);
+  const path = folder ? await loadFolderPath(supabase, folder) : [];
+  const zoneName = folder
+    ? folder.zone === "admin"
+      ? tf("zoneAdmin")
+      : folder.zone === "supplier"
+        ? tf("zoneSupplier")
+        : tf("zoneCustomer")
+    : "—";
+  const canShare = folder ? canShareDocument(access, folder) : false;
+
   const activity = (activityData ?? []) as unknown as ActivityRow[];
 
   const origin = await requestOrigin();
+  const bundles = await loadShareBundles(supabase, origin, { documentId: doc.id });
+  const tb = await getTranslations("ShareBundles");
   const shareLinks: ShareLinkView[] = (shareData ?? []).map((l) => ({
     id: l.id,
-    url: `${origin}/share/${l.token}`,
+    url: shortShareUrl(origin, l.short_code),
     expires_at: l.expires_at,
     revoked_at: l.revoked_at,
     created_at: l.created_at,
@@ -90,10 +110,10 @@ export default async function DocumentDetailPage({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link
-            href="/documents"
+            href={folder ? folderHref(folder) : "/documents"}
             className="text-sm text-slate-500 underline hover:text-slate-900"
           >
-            ← {t("title")}
+            ← {folder ? folderLabel(folder) : t("title")}
           </Link>
           <ModuleEyebrow id="documents" className="mt-3" />
           <h1 className="break-all text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -114,9 +134,13 @@ export default async function DocumentDetailPage({
               <CardTitle>{t("preview")}</CardTitle>
             </CardHeader>
             <CardBody className="p-0">
-              <PdfFrame
+              <DocumentPreview
+                mimeType={doc.mime_type}
                 title={doc.canonical_name}
                 src={`/api/documents/${doc.id}`}
+                downloadHref={`/api/documents/${doc.id}?dl=1`}
+                noPreviewText={t("noPreview")}
+                downloadLabel={t("download")}
                 className="h-[60vh] w-full rounded-b-lg md:h-[640px]"
               />
             </CardBody>
@@ -130,11 +154,9 @@ export default async function DocumentDetailPage({
             </CardHeader>
             <CardBody className="space-y-2 text-sm">
               <Detail label={t("type")} value={dt(doc.doc_type)} />
-              <Detail label={t("project")} value={doc.projects?.name ?? "—"} />
-              <Detail
-                label={t("client")}
-                value={doc.projects?.clients?.name ?? "—"}
-              />
+              <Detail label={tf("zone")} value={zoneName} />
+              {folder?.clientName && <Detail label={tf("partner")} value={folder.clientName} />}
+              <Detail label={tf("folder")} value={path.map(folderLabel).join(" › ") || "—"} />
               <Detail
                 label={t("colUploadedBy")}
                 value={doc.uploader?.full_name ?? "—"}
@@ -150,7 +172,17 @@ export default async function DocumentDetailPage({
               <CardTitle>{ts("title")}</CardTitle>
             </CardHeader>
             <CardBody>
-              <ShareManager documentId={doc.id} links={shareLinks} />
+              {canShare || shareLinks.length > 0 ? (
+                <ShareManager documentId={doc.id} links={shareLinks} />
+              ) : (
+                <p className="text-sm text-slate-500">{tf("shareAdminOnly")}</p>
+              )}
+              {bundles.length > 0 && (
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <h3 className="text-sm font-semibold text-slate-900">{tb("inBundles", { count: bundles.length })}</h3>
+                  <ShareBundleList bundles={bundles} />
+                </div>
+              )}
             </CardBody>
           </Card>
 

@@ -81,4 +81,5 @@ export async function revokeFolderShareLink(formData: FormData): Promise<void> {
   });
 
   if (clientId) revalidatePath(`/documents/clients/${clientId}`);
+  revalidatePath("/admin/shares");
 }

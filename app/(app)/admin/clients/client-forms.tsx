@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
-import { addClient, editClient, deleteClient } from "@/app/actions/clients";
+import { addClient, deleteClient } from "@/app/actions/clients";
 import type { FormState } from "@/app/actions/auth";
 import type { Client } from "@/lib/db/types";
 import { Button } from "@/components/ui/button";
@@ -61,44 +61,6 @@ export function CreateClientForm() {
 
       <Button type="submit" loading={pending}>
         {pending ? t("creating") : t("addClientButton")}
-      </Button>
-    </form>
-  );
-}
-
-/** Edit form for the client manage page. */
-export function EditClientForm({ client }: { client: Client }) {
-  const t = useTranslations("Admin");
-  const [state, formProps, pending] = useFormAction<FormState>(
-    editClient,
-    {},
-  );
-
-  return (
-    <form {...formProps} className="space-y-4">
-      <input type="hidden" name="id" value={client.id} />
-      {state.success && <Alert tone="success">{state.success}</Alert>}
-      {state.error && <Alert tone="error">{state.error}</Alert>}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("name")} error={state.fieldErrors?.name?.[0]}>
-          <Input name="name" defaultValue={client.name} required />
-        </Field>
-        <Field
-          label={t("code")}
-          error={state.fieldErrors?.code?.[0]}
-          hint={t("clientCodeHint")}
-        >
-          <Input name="code" defaultValue={client.code} required />
-        </Field>
-        <Field label={t("taxCode")} error={state.fieldErrors?.tax_code?.[0]}>
-          <Input name="tax_code" defaultValue={client.tax_code ?? ""} />
-        </Field>
-        <Field label={t("address")} error={state.fieldErrors?.address?.[0]}>
-          <Input name="address" defaultValue={client.address ?? ""} />
-        </Field>
-      </div>
-      <Button type="submit" size="sm" loading={pending}>
-        {pending ? t("saving") : t("save")}
       </Button>
     </form>
   );

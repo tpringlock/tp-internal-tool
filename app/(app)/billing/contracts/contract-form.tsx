@@ -14,6 +14,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
+import type { SiteOption } from "@/lib/partners/site-match";
 import { useFormAction } from "@/components/ui/use-form-action";
 
 /**
@@ -21,16 +23,19 @@ import { useFormAction } from "@/components/ui/use-form-action";
  * edited separately (ContractConfigEditor). `readOnly` ("Chỉ xem") shows the
  * same fields disabled, without the save button. `hasConfirmed`: the contract
  * has a confirmed calculation, so changing the day rule (A3) gets a warning
- * before saving (only new calculations use it).
+ * before saving (only new calculations use it). `sites`: construction sites
+ * to link the contract to (B4); the picker is shown when given (edit page).
  */
 export function ContractForm({
   contract,
   readOnly = false,
   hasConfirmed = false,
+  sites,
 }: {
   contract?: BillingContract;
   readOnly?: boolean;
   hasConfirmed?: boolean;
+  sites?: SiteOption[];
 }) {
   const t = useTranslations("Billing");
   const [state, formProps, pending] = useFormAction<FormState>(
@@ -67,6 +72,27 @@ export function ContractForm({
         <Field label={t("misaKhoName")} htmlFor="misa_kho_name" error={err("misa_kho_name")} hint={t("misaKhoNameHint")}>
           <Input id="misa_kho_name" name="misa_kho_name" defaultValue={contract?.misa_kho_name} />
         </Field>
+        {sites && (
+          <div className="sm:col-span-2">
+            <Field label={t("site")} htmlFor="project_id" error={err("project_id")} hint={t("siteHint")}>
+              <Combobox
+                id="project_id"
+                name="project_id"
+                defaultValue={contract?.project_id ?? ""}
+                options={sites.map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  description: `${s.code} · ${s.partnerCode} ${s.partnerName}`,
+                  keywords: [s.code, s.partnerCode, s.partnerName],
+                }))}
+                allLabel={t("noSite")}
+                placeholder={t("noSite")}
+                emptyText={t("noSiteMatch")}
+                disabled={readOnly}
+              />
+            </Field>
+          </div>
+        )}
         <Field label={t("contractNo")} htmlFor="contract_no" error={err("contract_no")}>
           <Input id="contract_no" name="contract_no" defaultValue={contract?.contract_no} />
         </Field>

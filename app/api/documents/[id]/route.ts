@@ -1,17 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser } from "@/lib/auth/dal";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { logActivity } from "@/lib/activity";
-
-const STORAGE_BUCKET = "documents";
+import { streamDocument } from "@/lib/documents/serve";
+import { dispositionFor } from "@/lib/documents/file-types";
 
 /**
- * Streams a document's PDF. Access is authorised by RLS (the select returns the
+ * Streams a document. Access is authorised by RLS (the select returns the
  * row only if the user may see it), every access is logged, and the file is
  * fetched with the service role since the bucket is private.
  *
- * `?dl=1` forces a download (attachment); otherwise it renders inline.
+ * `?dl=1` forces a download (attachment); otherwise PDF and browser images
+ * render inline and every other type downloads (C1, lib/documents/serve.ts).
  */
 export async function GET(
   request: NextRequest,
@@ -29,7 +29,7 @@ export async function GET(
 
   const { data: doc } = await supabase
     .from("documents")
-    .select("id, storage_path, canonical_name")
+    .select("id, storage_path, canonical_name, mime_type")
     .eq("id", id)
     .single();
 
@@ -37,31 +37,19 @@ export async function GET(
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const admin = createAdminClient();
-  const { data: blob, error } = await admin.storage
-    .from(STORAGE_BUCKET)
-    .download(doc.storage_path);
-
-  if (error || !blob) {
-    return new NextResponse("File unavailable", { status: 502 });
-  }
-
+  // Types the browser cannot show always download, so log them as downloads.
+  const downloaded = dispositionFor(doc.mime_type, download) === "attachment";
   await logActivity(supabase, {
-    action: download ? "document.downloaded" : "document.viewed",
+    action: downloaded ? "document.downloaded" : "document.viewed",
     entityType: "document",
     entityId: doc.id,
     ip: request.headers.get("x-forwarded-for"),
   });
 
-  const disposition = download ? "attachment" : "inline";
-  return new NextResponse(blob, {
-    status: 200,
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `${disposition}; filename="${encodeURIComponent(
-        doc.canonical_name,
-      )}"`,
-      "Cache-Control": "private, no-store",
-    },
+  return streamDocument({
+    storagePath: doc.storage_path,
+    canonicalName: doc.canonical_name,
+    mimeType: doc.mime_type,
+    download,
   });
 }

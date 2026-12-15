@@ -13,7 +13,7 @@ Nguồn: ghi chú và transcript buổi họp góp ý TP Internal Tool, tổng k
 | A3 | Mỗi hợp đồng một cách tính ngày (2 ô tick: tính ngày giao, tính ngày trả) | 1 |
 | A4 | Xuất HSTT/biên bản theo khoảng ngày tùy chọn | 1 |
 | A5 | Cảnh báo ngay trong màn tính: thiếu đơn giá, tồn âm | 3 |
-| A6 | Mẫu báo cáo cho nhà cung cấp (TP đi thuê) | 3 |
+| A6 | HSTT theo mẫu riêng của khách (đổi phạm vi 14/12, trước là "báo cáo cho nhà cung cấp") | 3 |
 | A7 | Tính bill theo **ngày chứng từ** thay vì ngày hạch toán | 1 |
 | B1 | File Excel mẫu danh mục khách hàng, công trình, nhà cung cấp | 1 |
 | B2 | Nhập khách hàng bằng Excel vào một danh mục dùng chung (Bên A + công ty bên Tài liệu) | 1 |
@@ -359,6 +359,126 @@ Hiện không còn câu hỏi mở cho đợt 1.
   - Mọi lần ghi lên production đều hỏi anh trước.
   - Backup và chạy `check-real-contracts.sql` trước và sau mỗi lần nạp. Mốc `real_contracts` sẽ tăng, em sẽ cập nhật lại mốc trong `CLAUDE.md`.
 - **So kết quả** với số đã chốt. Mọi chỗ lệch được ghi lại kèm nguyên nhân.
+
+
+---
+
+## Đợt 3: kế hoạch (nháp 10/12/2026, chờ anh duyệt)
+
+Đợt 3 gồm A5, A6, C5, D1. Mỗi việc dưới đây ghi hiện trạng, cách làm em đề xuất và câu hỏi cần anh chốt. A6 và C5 cần migration; mỗi việc có thiết kế chi tiết riêng để anh duyệt trước khi code, như đợt 1.
+
+**Thứ tự đề xuất:** A5 trước (nhỏ, không cần migration, dùng ngay khi test bill A1), rồi D1, C5, A6 (A6 cần file mẫu từ team).
+
+### A5. Cảnh báo ngay trong màn tính (xong 14/12/2026, PR #24 + #25, đã ở dev)
+
+**Hiện trạng:**
+- Màn tính đã chặn khi có mã hàng chưa có đơn giá, liệt kê các mã đó.
+- Kết quả có cảnh báo "tồn cuối kỳ âm", nhưng chỉ xét ngày cuối kỳ.
+- Trung tâm cảnh báo `/billing/alerts` có đủ 5 loại cảnh báo nhưng là trang riêng, phải tự mở.
+
+**Đề xuất (không cần migration):**
+- **Trước khi bấm Tính:** chọn hợp đồng + kỳ xong, form tự kiểm tra và hiện ngay các mã thiếu đơn giá, kèm nút mở bảng giá của hợp đồng, đã lọc sẵn các mã đó.
+- **Trên trang kết quả:** một khung "Cần kiểm tra" gom các cảnh báo của riêng hợp đồng này, dùng chung quy tắc với `/billing/alerts` (`lib/billing/alerts.ts`):
+  - tồn âm **trong kỳ** (ngày âm đầu tiên + phiếu gây âm), không chỉ cuối kỳ;
+  - mã trong bảng giá nhưng không có trong file tháng;
+  - lệch tên / ĐVT so với MISA;
+  - phiếu lệch ngày chứng từ quá 14 ngày (đã có, chuyển vào khung này).
+- **Xác nhận:** cảnh báo không chặn xác nhận (như hiện nay). Khi xác nhận, nếu còn cảnh báo thì hiện hộp "Còn N cảnh báo, vẫn xác nhận?".
+
+**Câu hỏi:**
+1. Có cảnh báo nào nên **chặn** xác nhận không (ví dụ tồn âm trong kỳ), hay chỉ nhắc?
+
+### A6. HSTT theo mẫu riêng của khách (đổi phạm vi 14/12/2026, anh đã xác nhận)
+
+Thiết kế chi tiết (nháp, chờ duyệt): `docs/thiet-ke-a6-mau-khach.md`. SQL nháp: `supabase/drafts/0057_billing_contract_quantities.sql`.
+
+Bản nháp 10/12 hiểu A6 là "TP đi thuê". Anh gửi 3 bộ hồ sơ mẫu ngày 14/12 (Đông Hòa T11, Thacons T09–T10, VINA2 T09–T11). Trong cả 3 bộ, **TP là bên cho thuê** (Bên A), đối tác là bên thuê, hóa đơn do TP xuất. Từ phía khách, TP là "nhà cung cấp" của họ. Vì vậy em đề xuất đổi A6 thành: **làm HSTT theo mẫu khách bắt buộc**, còn mặc định vẫn dùng mẫu TP tự làm. Phần "TP đi thuê" chuyển xuống "Để sau".
+
+**Ba bộ mẫu em đọc được:**
+
+| Đối tác | Mẫu | Cách tính ngày | So với app hiện nay |
+|---|---|---|---|
+| VINA2 | Mẫu TP: ĐNTT, ĐCCN, Giá trị, Khối lượng; tồn theo từng đoạn ngày, cộng dồn nhiều tháng trong 1 file | Tính ngày giao, không tính ngày trả | Trùng mẫu chuẩn của app (như Việt Panel). Dùng được ngay cho test bill A1 |
+| Đông Hòa | Mẫu TP biến thể: Giá trị theo **từng lần giao** (mỗi dòng = 1 phiếu, số ngày tính tới cuối kỳ), Khối lượng dạng **bảng ngày × mã hàng**, thêm sheet "Theo dõi giao nhận theo mã hàng" (so với số lượng trong hợp đồng, báo vượt hợp đồng) và sheet "Vận chuyển" (số chuyến theo ngày, loại xe) | **Không tính ngày giao** (ghi chú trong file: ngày bắt đầu tính = ngày PGN + 1) | Tiền ra giống nhau (khi chưa có hàng trả), chỉ khác cách trình bày. Thép hộp theo dõi bằng **cây** nhưng tính giá theo **mét** (cột Quy đổi m/cây): app chưa có hệ số quy đổi |
+| Thacons | **Mẫu của Thacons** (tổng thầu bắt buộc): Bìa, Danh mục hồ sơ, Công văn đề nghị thanh toán, Bảng tổng hợp giá trị (dòng A→N: giá trị hợp đồng, đặt cọc, lũy kế kỳ trước, kỳ này, khấu trừ M1–M5), Bảng xác định giá trị (theo **lô giao / số PGN**, cột lũy kế kỳ trước, kỳ này, lũy kế hết kỳ này), Tổng hợp khối lượng, Biên bản nghiệm thu. TP vẫn tự làm thêm bản đối chiếu theo mẫu Đông Hòa để soát với MISA | **Không tính ngày giao**. Kỳ 1: TP làm 28 ngày (16.737.494đ), bản Thacons chốt 27 ngày (16.351.870đ), kỳ 2 lấy 16.351.870đ làm lũy kế kỳ trước | Tiền tính được bằng engine hiện có (A3 đặt "Tính ngày giao" = Không). Mẫu GĐ4 **chưa** làm được: cần số kỳ thanh toán, lũy kế, số lượng theo hợp đồng, bảng theo lô giao |
+
+**Kết luận:**
+- Cách tính tiền không phải sửa engine: khác biệt duy nhất là có tính ngày giao hay không, A3 đã cho đặt riêng từng hợp đồng.
+- Phần thiếu nằm ở **mẫu xuất** và vài số liệu mới.
+
+**Đề xuất (làm dần, theo thứ tự):**
+1. **Số lượng theo hợp đồng** trên từng dòng bảng giá (kèm phụ lục). Dùng cho cột "Theo hợp đồng" của Thacons và cảnh báo "vượt hợp đồng, cần phụ lục" như sheet theo dõi của Đông Hòa (thêm vào khung Cần kiểm tra của A5).
+2. **Hệ số quy đổi** trên dòng bảng giá (ví dụ thép hộp 6 m/cây): số lượng MISA × hệ số = số lượng tính tiền, ĐVT in là mét.
+   - Chỗ này đụng cách engine nhận số lượng, nên em sẽ hỏi anh trước khi sửa lõi.
+   - Cách khác là quy đổi ngay trên MISA, nếu kế toán đang làm vậy.
+3. **Placeholder mới cho mẫu GĐ4:**
+   - số kỳ thanh toán (01, 02… đếm theo bản tính đã xác nhận của hợp đồng);
+   - lũy kế đến hết kỳ trước / kỳ này (trước thuế, sau thuế), lấy từ chuỗi bản tính đã xác nhận;
+   - giá trị theo hợp đồng.
+   - Cho phép điền placeholder ở sheet không có vai trò (Bìa, Danh mục).
+4. **Kiểu bảng mới cho mẫu GĐ4:**
+   - "theo lô giao": mỗi phiếu giao là một dòng, có cột lũy kế kỳ trước / kỳ này;
+   - "bảng ngày × mã hàng" cho sheet Khối lượng dạng Đông Hòa.
+   - Lô giao chỉ chia được khi chưa có hàng trả, hoặc khi chốt quy tắc trừ hàng trả vào lô nào (lô cũ nhất trước?).
+5. Kế toán tự làm mẫu Thacons bằng công cụ GĐ4 (`/billing/templates`), gán cho hợp đồng Thacons. Hợp đồng khác giữ mẫu chuẩn.
+
+**Câu hỏi:**
+2. ~~File mẫu~~: đã có (14/12). Anh xác nhận giúp: A6 đổi thành "HSTT theo mẫu khách" như trên, đúng không? Nếu anh vẫn cần báo cáo cho bên TP đi thuê, em để việc đó vào "Để sau". Ngoài Thacons còn khách nào bắt làm theo mẫu riêng không? Em sẽ ưu tiên những kiểu bảng nhiều khách cùng cần.
+3. Khi khách có hàng trả, Thacons trừ hàng trả vào lô giao nào: lô cũ nhất trước, hay ghi riêng thành dòng trả như mẫu VINA2?
+4. Thép hộp trên MISA đang theo dõi bằng cây hay bằng mét? Mỗi độ dài có một mã riêng không?
+
+### C5. Tải biên bản giao/nhận lên ngay, nối tài liệu với tính bill
+
+**Hiện trạng:**
+- Tài liệu đã có loại "Biên bản giao nhận" (`handover_minutes`).
+- Mỗi dự án có folder riêng (C2).
+- Hợp đồng bill gắn với dự án / công trình (B4).
+- Nhân viên chỉ tải lên được dự án mình là thành viên.
+
+**Đề xuất:**
+- **Trang tải nhanh trên điện thoại** (`/documents/bien-ban`):
+  - chọn công trình;
+  - chụp một hoặc nhiều ảnh, hoặc chọn PDF;
+  - nhập **số phiếu MISA** (ví dụ NK00123) và ngày;
+  - bấm Gửi. Các ảnh của một lần gửi gộp thành một tài liệu.
+  - Tài liệu tự vào folder "Biên bản giao nhận" của dự án, đặt tên theo phiếu.
+- **Nối với bill:** tài liệu có thêm cột số phiếu.
+  - Trang bản tính hiện biểu tượng biên bản cạnh từng phiếu, bấm vào là mở.
+  - Phiếu chưa có biên bản thì có dấu "chưa có biên bản".
+  - Trang hợp đồng có danh sách "Phiếu thiếu biên bản" của kỳ.
+- Cần migration (cột số phiếu + ngày trên `documents`, có thể thêm quyền tải biên bản).
+
+**Câu hỏi:**
+5. Ai tải biên bản: thủ kho / lái xe? Họ có là thành viên của từng dự án không? Nếu không, em đề xuất một quyền riêng "tải biên bản giao nhận" do admin cấp, giống quyền khu Hành chính: tải được vào mọi dự án nhưng **chỉ tải**, không xem tài liệu khác.
+6. Một biên bản có thể gồm nhiều phiếu MISA không (một chuyến xe giao nhiều phiếu)?
+7. Có cần ghép nhiều ảnh thành **một file PDF** không, hay để nguyên nhiều ảnh trong một tài liệu?
+
+### D1. Academy chia khóa học theo bộ phận
+
+**Hiện trạng:** mọi khóa học đã xuất bản đều hiện cho mọi người. Tài khoản chưa có thông tin bộ phận.
+
+**Đề xuất:**
+- **Bảng bộ phận** (Kế toán, Kinh doanh, Kho, Kỹ thuật…), admin sửa ở trang Người dùng. Mỗi người thuộc **một hoặc nhiều** bộ phận.
+- **Mỗi khóa học chọn bộ phận:**
+  - không chọn = mọi người (như hiện nay);
+  - có chọn = chỉ người thuộc bộ phận đó thấy và học được.
+  - Admin / manager luôn thấy hết.
+- **Trang Academy** chia nhóm "Dành cho bộ phận của bạn" và "Khóa học chung". Có thể lọc theo bộ phận.
+- **Thống kê** tiến độ học theo bộ phận ở trang quản lý khóa học.
+- Cần migration: bảng bộ phận, người ↔ bộ phận, khóa học ↔ bộ phận, RLS khóa học theo bộ phận.
+
+**Câu hỏi:**
+8. Danh sách bộ phận của TP hiện nay?
+9. Khóa học của bộ phận khác: **ẩn hẳn**, hay vẫn thấy nhưng ghi "dành cho bộ phận X" và không mở được?
+10. Có cần khóa học **bắt buộc** theo bộ phận (nhắc người chưa học) không, hay để sau?
+
+### Migration dự kiến (số tạm)
+
+| Số | Việc | Nội dung |
+|---|---|---|
+| 0055 | D1 | Bộ phận, người ↔ bộ phận, khóa học ↔ bộ phận, RLS |
+| 0056 | C5 | Số phiếu + ngày trên `documents`, quyền tải biên bản |
+| 0057 | A6 | Số lượng theo hợp đồng / phụ lục (bảng riêng) + số ngày hợp đồng. Quy đổi cây → mét để 0058 nếu cần |
 
 ---
 

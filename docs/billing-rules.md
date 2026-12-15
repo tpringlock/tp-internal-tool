@@ -35,7 +35,7 @@ HSTT được lập **cộng dồn trong một file cho mỗi dự án**: mỗi 
 - Chiều phát sinh, nhìn từ kho dự án:
   - **Nhập** vào kho dự án = TP giao hàng cho công trình → số lượng đang thuê **tăng** (dấu +).
   - **Xuất** khỏi kho dự án = công trình trả hàng, hoặc **luân chuyển sang dự án khác** → số lượng **giảm** (dấu −). Ví dụ: `HMN-LCH-*` chuyển từ Senci sang Harmony.
-- **Ngày dùng để tính** = Ngày hạch toán. Trong toàn bộ dữ liệu, ngày hạch toán luôn bằng ngày chứng từ.
+- **Ngày dùng để tính** = **Ngày chứng từ** (từ 07/12/2026, A7). Trước đó là ngày hạch toán; trong dữ liệu Việt Panel hai ngày luôn bằng nhau. Chi tiết và các ngoại lệ ở mục 7a.
 - **Mỗi chứng từ (phiếu) là một dòng** trên HSTT. Nhiều phiếu cùng ngày vẫn là nhiều dòng riêng.
 - Chỉ tính tiền cho **kho dự án**. Bỏ qua kho công ty (`KHOTSCĐ`, `ZUHANG-*`, kho đi thuê...). Các kho này có nhiều tồn âm, đó là chuyện bình thường của kho tổng.
 
@@ -127,6 +127,33 @@ Thuế suất 8% là mức áp dụng cho HĐ này và cần để dạng cấu 
 - Ngày miễn tính là **một khoảng ngày theo hợp đồng/kỳ**. Mỗi dòng trừ số ngày giao nhau với khoảng đó (đừng hard-code "−15").
 - Giảm trừ là các dòng tự do, có lý do.
 - Phiếu nằm ngoài kỳ vẫn được đưa vào kỳ hiện tại theo đúng ngày gốc. Công thức ở mục 3 tự ra đúng 32 ngày.
+
+## 7a. Ngày tính của từng phiếu (A7, A2, A3; migration 0048)
+
+Thứ tự áp dụng, trước khi đưa vào engine (`lib/billing/ledger-dates.ts`, engine không đổi):
+
+1. **Ngày chứng từ (A7).** Ngày hạch toán chỉ khác ngày chứng từ khi linh hoạt cho khách, và lệch tối đa **14 ngày**.
+   - MISA xếp phiếu theo ngày hạch toán, nên phiếu chứng từ 24/11 hạch toán 03/12 nằm trong file tháng 12. Khi tính một kỳ, hệ thống lấy thêm **file tháng ngay sau kỳ**; chưa có file đó thì cảnh báo vàng, không chặn.
+   - Phiếu lệch quá 14 ngày: cảnh báo riêng để kế toán kiểm tra (có thể nhập nhầm ngày).
+   - Phiếu có hai ngày khác nhau ghi thêm "HT dd/mm" trên dòng.
+2. **Cách tính ngày của hợp đồng (A3).** Hai ô trên hợp đồng, mặc định giữ đúng cách tính cũ:
+   - "Tính ngày giao" (mặc định có). Bỏ tick: phiếu giao tính từ hôm sau.
+   - "Tính ngày trả" (mặc định không). Tick: phiếu trả trừ từ hôm sau, tức ngày trả vẫn tính tiền.
+   - Phiếu rơi đúng ngày cuối kỳ mà bị dời sang hôm sau thì thuộc kỳ sau, kèm cảnh báo.
+3. **Sửa tay (A2) thắng mọi quy tắc trên.** Mỗi phiếu của một hợp đồng có tối đa một lần sửa (`billing_voucher_overrides`), ghi chú bắt buộc.
+   - Phiếu giao: "Tính tiền từ ngày X". Phiếu trả: "Tính tiền đến hết ngày X" (lưu X+1).
+   - Ngày mới phải nằm trong kỳ của bản tính. Kỳ đã có bản tính xác nhận thì không sửa được (khóa cả ở DB).
+   - Ghi chú in ở cột K của HSTT, ghép với ghi chú ngày miễn tính nếu có.
+
+Mỗi bản tính lưu cách đã dùng (`date_basis` = `posting` cho mọi bản trước 0048, `document` cho bản mới; cách tính ngày; danh sách sửa tay), nên tính lại bản cũ vẫn ra đúng số cũ (`scripts/billing-verify-recalc.mts`).
+
+**Giới hạn đã biết:** 0048 bắt buộc ngày sửa khác ngày gốc trên phiếu, nên với hợp đồng đã dời ngày theo A3 chưa sửa tay được về đúng ngày trên phiếu (`errVoucherDateOnVoucher`).
+
+## 7b. Bản tính theo khoảng ngày tùy chọn (A4)
+
+- Tải được HSTT gồm ĐNTT, BB giá trị, BB khối lượng; **không có biên bản công nợ**, không vận chuyển / giảm trừ của kỳ.
+- Không xác nhận được, **không vào chuỗi công nợ** (nợ đầu kỳ / cuối kỳ chỉ đi theo các kỳ chuẩn).
+- Tiêu đề ghi "Từ ngày … đến ngày …", mỗi biểu có dòng "Bản theo khoảng ngày, không thay cho HSTT kỳ". Lượt tải ghi nhật ký loại `range` (0049).
 
 ## 8. BB đối chiếu công nợ và Giấy đề nghị thanh toán
 

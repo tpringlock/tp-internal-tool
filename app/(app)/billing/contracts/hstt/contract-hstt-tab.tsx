@@ -5,6 +5,7 @@ import type { BillingContract } from "@/lib/db/types";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ContractHsttForm } from "./contract-hstt-form";
+import { partnerNormalName } from "@/lib/partners/partner-fields";
 import { TransportPricesEditor } from "./transport-prices-editor";
 import { AdvancesEditor } from "./advances-editor";
 import { DebtHistoryEditor } from "./debt-history-editor";
@@ -22,7 +23,7 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
   const [{ data: hstt }, { data: customers }, { data: company }, { data: prices }, { data: advances }, { data: history }] =
     await Promise.all([
       supabase.from("billing_contract_hstt").select("*").eq("contract_id", contract.id).maybeSingle(),
-      supabase.from("billing_customers").select("id, ten_in_hoa, ten_thuong").order("ten_in_hoa"),
+      supabase.from("clients").select("id, code, name, name_normal, tax_code, is_customer").order("name"),
       supabase.from("company_profile").select("ten_thuong").eq("id", 1).maybeSingle(),
       supabase.from("billing_transport_prices").select("*").eq("contract_id", contract.id).order("sort_order"),
       supabase.from("billing_contract_advances").select("*").eq("contract_id", contract.id).order("sort_order"),
@@ -56,7 +57,16 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
             contractId={contract.id}
             contractNo={contract.contract_no}
             hstt={hstt}
-            customers={customers ?? []}
+            customers={(customers ?? [])
+              // Customers, plus the current Bên A even if it lost the role.
+              .filter((c) => c.is_customer || c.id === hstt?.client_id)
+              .map((c) => ({
+                id: c.id,
+                code: c.code,
+                name: c.name,
+                normalName: partnerNormalName(c),
+                taxCode: c.tax_code,
+              }))}
             companyTenThuong={company?.ten_thuong ?? ""}
             readOnly={!canEdit}
           />

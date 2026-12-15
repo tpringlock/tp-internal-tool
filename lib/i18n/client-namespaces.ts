@@ -16,23 +16,29 @@ export const SHELL_NAMESPACES = [
   "AppModules",
   "Breadcrumb",
   "Profile",
+  // Header feedback button + dialog (F1) and the /feedback pages.
+  "Feedback",
 ] as const;
 
 export const MODULE_NAMESPACES = {
   auth: ["Auth"],
-  documents: ["Admin", "DocTypes", "DocWorkspace", "Documents", "Shares"],
+  documents: ["Admin", "DocFolders", "DocTypes", "DocWorkspace", "Documents", "ShareBundles", "Shares"],
   academy: ["Academy", "AcademyAdmin", "AcademyNav", "DocWorkspace"],
   admin: [
     "AcademyAdmin",
     "Admin",
     "AdminNav",
+    "DocAccess",
     "DocWorkspace",
     "Hstt",
     "MisaData",
     "MisaSync",
     "MisaTest",
+    "Shares",
   ],
-  billing: ["Billing", "BillingFiles", "BillingNav", "BillingPresets", "BillingAlerts", "BillingPrices", "BillingReports", "DocWorkspace", "Hstt", "HsttTemplates"],
+  // Partner catalogue (0050); "Admin" for the shared client / project controls.
+  partners: ["Admin", "Partners"],
+  billing: ["Billing", "BillingFiles", "ContractImport", "BillingNav", "BillingPresets", "BillingAlerts", "BillingPrices", "BillingReports", "DocWorkspace", "Hstt", "HsttTemplates"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ClientModule = keyof typeof MODULE_NAMESPACES;

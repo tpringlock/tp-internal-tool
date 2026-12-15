@@ -48,7 +48,7 @@ Sau đó **luôn dùng bước "Tải file thử"** (mục 6) và xem bản in (
 
 ## 4. Hai giới hạn cần biết
 
-**a) Cột dữ liệu của bảng thiết bị là cố định.** Hệ thống luôn ghi số liệu vào đúng các cột sau, không đổi thứ tự được:
+**a) Mặc định, cột dữ liệu của bảng thiết bị là cố định.** Nếu bảng không có ô cột tự chọn (mục 5, "Cột tự chọn"), hệ thống ghi số liệu vào đúng các cột sau:
 
 | Cột | Biểu Giá trị | Biểu Khối lượng |
 |---|---|---|
@@ -64,7 +64,9 @@ Sau đó **luôn dùng bước "Tải file thử"** (mục 6) và xem bản in (
 | J | Thành tiền | – |
 | K | Ghi chú | – |
 
-Được đổi **chữ tiêu đề** của các cột (ví dụ "SL" thay "Số lượng"), độ rộng, font, hoặc **ẩn** cột. Không được chèn thêm cột vào giữa A–K, không xóa cột, không đổi chỗ hai cột dữ liệu. Phần đầu biểu (thông tin các bên, câu căn cứ) và phần chữ ký thì sắp xếp tự do.
+Được đổi **chữ tiêu đề** của các cột (ví dụ "SL" thay "Số lượng"), độ rộng, font, hoặc **ẩn** cột. Phần đầu biểu (thông tin các bên, câu căn cứ) và phần chữ ký thì sắp xếp tự do.
+
+Khi khách bắt dùng mẫu xếp cột khác (thêm cột "Loại phát sinh", bỏ cột tồn đầu kỳ, tiền ở cột I…), dùng **cột tự chọn** (mục 5): đặt ô `{{tb.…}}` vào đúng cột mình muốn.
 
 **b) Mục II "Vận chuyển" là bắt buộc** ở biểu Giá trị và Khối lượng. Kỳ không có chuyến nào thì mục II chỉ còn dòng tiêu đề, không thể bỏ hẳn mục này.
 
@@ -79,10 +81,11 @@ Sau đó **luôn dùng bước "Tải file thử"** (mục 6) và xem bản in (
 | `sheet:xncn` | Biên bản xác nhận công nợ |
 | `sheet:gia-tri` | Biên bản đối chiếu giá trị thuê thiết bị |
 | `sheet:khoi-luong` | Biên bản đối chiếu khối lượng thuê thiết bị |
+| `sheet:chung` | Sheet chỉ điền ô `{{…}}`, không có bảng: bìa hồ sơ, danh mục hồ sơ, công văn, bảng tổng hợp giá trị, biên bản nghiệm thu… |
 | `sheet:huong-dan` | Sheet hướng dẫn (bị bỏ khi xuất) |
 | (để trống) | Sheet giữ nguyên, không điền |
 
-Mỗi biểu chỉ được có 1 sheet.
+Mỗi biểu chỉ được có 1 sheet, riêng `sheet:chung` có bao nhiêu sheet cũng được.
 
 **Đối chiếu hay xác nhận công nợ:** mẫu có thể có cả `sheet:dccn` và `sheet:xncn`. Lúc bấm **Tải HSTT**, người tải chọn 1 trong 2 biên bản (mặc định: xác nhận công nợ), biên bản còn lại bị bỏ khỏi file. Mẫu chỉ có 1 trong 2 thì trang chỉ cho tải biên bản đó. Đừng để sheet khác tham chiếu công thức tới 2 sheet này, vì sheet không được chọn sẽ bị xóa.
 
@@ -129,7 +132,41 @@ Gõ đúng chữ thường, không dấu cách. Danh sách đầy đủ kèm ví
 - **Công nợ (ô số, đứng một mình):** `{{cn.tam_ung}}`, `{{cn.no_dau_ky}}`, `{{cn.phat_sinh}}`, `{{cn.thanh_toan}}`, `{{cn.no_cuoi_ky}}`; bằng chữ: `{{cn.bang_chu}}`; tổng tạm ứng viết trong câu: `{{cn.tam_ung_so}}` (1.679.373.734).
 - **Đề nghị thanh toán:** `{{dntt.so_tien}}` (ô số), `{{dntt.bang_chu}}`.
 
+- **Kỳ thanh toán và lũy kế** (cho mẫu của khách như Thacons; ô số đứng một mình):
+  - `{{ky.so}}` số kỳ thanh toán, 2 chữ số ("02"): số hóa đơn đã nhập ở "Lịch sử công nợ trước khi dùng web" + số tháng đã xác nhận trên web trước kỳ này + 1;
+  - `{{ky.tu_truoc}}` ngày cuối kỳ trước (khi khách ghi "từ ngày 25/09" thay vì 26/09);
+  - `{{ky_nay.truoc_thue}}`, `{{ky_nay.vat}}`, `{{ky_nay.sau_thue}}` giá trị kỳ này;
+  - `{{lk.truoc.truoc_thue}}`, `{{lk.truoc.sau_thue}}` lũy kế đến hết kỳ trước; `{{lk.ky_nay.truoc_thue}}`, `{{lk.ky_nay.sau_thue}}` lũy kế đến hết kỳ này;
+  - `{{dat_coc.tong}}` tổng đặt cọc / tạm ứng; `{{khau_tru.tong}}` tổng giảm trừ kỳ này.
+
+  Lũy kế = các hóa đơn làm tay trước khi dùng web (số trước thuế tính ngược = sau thuế ÷ (1 + VAT)) + các tháng đã **xác nhận** trên web. Tháng nào ở giữa chưa xác nhận thì không tải được HSTT dùng các ô này (hệ thống báo tháng còn thiếu). Bản tính theo khoảng ngày: các ô này để trống.
+
 Ví dụ câu ghép: `Hai bên cùng nhau đối chiếu công nợ tiền thuê thiết bị dự án {{du_an.ten}}, {{du_an.dia_chi}} như sau:` → "… dự án Senci, KCN Phúc Điền, Hải Dương như sau:".
+
+### Cột tự chọn của bảng thiết bị
+
+Dùng khi mẫu của khách xếp cột khác mẫu TP. Trên các dòng mẫu có dấu ở cột Z, gõ ô `{{tb.…}}` vào đúng cột muốn ghi dữ liệu đó, mỗi ô đứng một mình. Bảng nào có ít nhất một ô kiểu này thì **mọi** dữ liệu của bảng đi theo các ô đó; bảng không có thì giữ cột cố định A–K như cũ.
+
+| Ô | Dòng ghi | Dữ liệu |
+|---|---|---|
+| `{{tb.stt}}` | dòng đầu | STT mặt hàng |
+| `{{tb.ten}}`, `{{tb.dvt}}` | dòng thiết bị, Cộng | Tên in, đơn vị tính |
+| `{{tb.loai}}` | dòng thiết bị | "Tồn đầu kỳ" / "Phát sinh tăng" / "Phát sinh giảm" |
+| `{{tb.ngay_phieu}}`, `{{tb.ngay_cuoi}}` | dòng thiết bị | Ngày nhận/trả trên phiếu, ngày tính thời gian |
+| `{{tb.so_phieu}}` | dòng thiết bị | Số phiếu MISA |
+| `{{tb.sl_dau_ky}}` | dòng thiết bị, Cộng | Tồn đầu kỳ |
+| `{{tb.sl}}` | dòng thiết bị, Cộng | Số lượng nhận (+) trả (−); dòng tồn đầu kỳ = tồn đầu kỳ; Cộng = tồn cuối kỳ |
+| `{{tb.sl_tang}}`, `{{tb.sl_giam}}` | dòng thiết bị, Cộng | Số lượng nhận / trả (số dương) |
+| `{{tb.sl_cong_don}}` | dòng thiết bị, Cộng | Số lượng cộng dồn sau dòng |
+| `{{tb.so_ngay}}` | dòng thiết bị, Cộng | Số ngày thuê; dòng Cộng = số ngày của kỳ |
+| `{{tb.don_gia}}`, `{{tb.ghi_chu}}` | dòng thiết bị | Đơn giá, ghi chú (ngày nghỉ, ngày phiếu…) |
+| `{{tb.thanh_tien}}` | dòng mục I, dòng thiết bị, Cộng | Thành tiền (dòng mục I = tổng mục I) |
+| `{{vc.stt}}`, `{{vc.ten}}`, `{{vc.dvt}}`, `{{vc.chuyen}}`, `{{vc.chuyen_luy_ke}}`, `{{vc.don_gia}}`, `{{vc.thanh_tien}}`, `{{vc.ghi_chu}}` | dòng `row:van-chuyen` | Vận chuyển |
+
+- "Dòng thiết bị" = dòng `row:dong-dau` và `row:dong-tiep`. Ô `tb.…` đặt trên dòng không có dấu, hoặc ô `vc.…` đặt trên dòng thiết bị, là lỗi.
+- Hệ thống vẫn ghi công thức như mẫu chuẩn khi đủ cột: thành tiền = đơn giá × số ngày × `tb.sl`; số ngày = ngày cuối − ngày phiếu + 1; dòng Cộng = tổng các dòng của mặt hàng.
+- **Biểu Giá trị** phải có `{{tb.thanh_tien}}` ở dòng `row:dong-dau`. Mọi tiền (thiết bị, vận chuyển, các dòng tổng, thuế, giảm trừ) ghi ở **cùng cột đó**; ô của cột đó ở dòng mục I và các dòng tổng không được nằm trong vùng gộp ô (ví dụ dòng tổng gộp A:H khi tiền ở cột I).
+- Bảng dùng cột tự chọn thì không tự gộp ô STT của mỗi mặt hàng như mẫu chuẩn.
 
 ## 6. Tải mẫu lên, kiểm tra, tải thử, gán cho hợp đồng
 

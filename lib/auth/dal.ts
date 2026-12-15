@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { canEditBilling, canViewBilling } from "@/lib/auth/roles";
+import { canEditBilling, canEditPartners, canViewBilling, canViewPartners } from "@/lib/auth/roles";
 import type { Profile } from "@/lib/db/types";
 
 export interface SessionUser {
@@ -84,5 +84,27 @@ export async function requireBillingViewer(): Promise<SessionUser> {
 export async function requireBillingUser(): Promise<SessionUser> {
   const user = await requireUser();
   if (!canEditBilling(user.profile.role)) redirect(canViewBilling(user.profile.role) ? "/billing" : "/");
+  return user;
+}
+
+/**
+ * Require read access to the partner catalogue (admin, manager, accountant
+ * or "Chỉ xem") or redirect home. Guards the /partners pages and the
+ * template / export downloads.
+ */
+export async function requirePartnerViewer(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!canViewPartners(user.profile.role)) redirect("/");
+  return user;
+}
+
+/**
+ * Require someone who may change the partner catalogue (admin, manager or
+ * accountant). Guards every partner server action that writes. "Chỉ xem" is
+ * sent back to /partners, anyone else home.
+ */
+export async function requirePartnerEditor(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!canEditPartners(user.profile.role)) redirect(canViewPartners(user.profile.role) ? "/partners" : "/");
   return user;
 }

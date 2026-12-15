@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Plus } from "lucide-react";
-import { computeRent, type ComputeState } from "@/app/actions/billing";
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Loader2, Plus } from "lucide-react";
+import { computeRent, precheckRent, type ComputeState, type PrecheckState } from "@/app/actions/billing";
+import { CalcChecksPanel } from "./calc-checks-panel";
 import { formatVnDate } from "@/lib/billing/dates";
 import { formatBillingMonth, overlapsPeriod, suggestUploads } from "@/lib/billing/periods";
 import { MAX_DATE_LAG_DAYS, pickMonthFilesWithLag } from "@/lib/billing/month-files";
@@ -143,6 +144,29 @@ export function CalculateForm({
 
   const [state, formProps, pending] = useFormAction<ComputeState>(computeRent, {});
 
+  // A5: check the chosen contract + period before calculating (codes without
+  // a price stop the calculation; the other checks only remind). Runs a
+  // moment after the choice settles; an answer for an older choice is ignored.
+  const formRef = useRef<HTMLFormElement>(null);
+  const precheckKey =
+    canSubmit && period
+      ? [contractId, period.from, period.to, legacy ? `files:${submitted.join(",")}` : "months"].join("|")
+      : "";
+  const [precheck, setPrecheck] = useState<PrecheckState | null>(null);
+  useEffect(() => {
+    if (!precheckKey) return;
+    const timer = setTimeout(() => {
+      if (!formRef.current) return;
+      precheckRent(precheckKey, new FormData(formRef.current))
+        .then(setPrecheck)
+        // A failed check never blocks: "Tính" re-checks everything anyway.
+        .catch(() => setPrecheck({ key: precheckKey, error: "" }));
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [precheckKey]);
+  const checked = precheck && precheck.key === precheckKey ? precheck : null;
+  const missingCodes = checked?.unknownCodes ?? [];
+
   if (contracts.length === 0) {
     return (
       <div className="space-y-3 text-sm text-slate-600">
@@ -168,7 +192,7 @@ export function CalculateForm({
   };
 
   return (
-    <form {...formProps} className="space-y-5">
+    <form {...formProps} ref={formRef} className="space-y-5">
       <input type="hidden" name="contract_id" value={contractId} />
       <input type="hidden" name="mode" value={mode} />
       <input type="hidden" name="source" value={legacy ? "files" : "months"} />
@@ -452,6 +476,47 @@ export function CalculateForm({
       )}
 
       {contract && contract.item_count === 0 && <Alert tone="info">{t("contractHasNoItems")}</Alert>}
+
+      {precheckKey && (
+        <section aria-live="polite" className="space-y-3">
+          {!checked ? (
+            <p className="flex items-center gap-2 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              {t("precheckRunning")}
+            </p>
+          ) : checked.error !== undefined ? (
+            checked.error && (
+              <p className="flex items-start gap-1.5 text-sm text-amber-800">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span className="whitespace-pre-line">{t("precheckFailed", { message: checked.error })}</span>
+              </p>
+            )
+          ) : (
+            <>
+              {missingCodes.length > 0 && !state.unknownCodes?.length && (
+                <Alert tone="error">
+                  <p className="font-semibold">{t("precheckMissingPrice", { count: missingCodes.length })}</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                    {missingCodes.map((u) => (
+                      <li key={u.maHang}>
+                        <span className="font-mono">{u.maHang}</span> – {u.tenHang}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href={`/billing/contracts/${contractId}?add=${encodeURIComponent(missingCodes.map((u) => u.maHang).join(","))}`}
+                    className="mt-2 inline-flex items-center gap-1.5 font-medium text-red-900 underline"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden />
+                    {t("addCodesToContract")}
+                  </Link>
+                </Alert>
+              )}
+              <CalcChecksPanel checks={checked.checks} warnings={[]} />
+            </>
+          )}
+        </section>
+      )}
 
       <Button type="submit" loading={pending} disabled={!canSubmit} data-tour="billing-calc-submit">
         {pending ? t("calculating") : t("calculate")}

@@ -15,8 +15,8 @@ Engine tính **tiền thuê thiết bị** (mục I của BB đối chiếu giá
 
 | Trang | Nội dung |
 |---|---|
-| `/billing` | Tính tiền thuê (GĐ2): chọn hợp đồng + **mẫu kỳ** + tháng kết thúc kỳ, hoặc **khoảng ngày**. Hệ thống **tự lấy bản đang dùng của các file tháng phủ kỳ** (`pickMonthFiles` → `mergeLedgers`) và liệt kê trước khi tính; thiếu tháng thì báo "Thiếu file tháng MM/YYYY" và không cho tính. File cũ nhiều tháng chỉ còn ở mục **Dự phòng**. Bấm Tính → tự lưu **bản nháp** và mở trang kết quả. |
-| `/billing/calculations/[id]` | Cảnh báo, tổng hợp theo thiết bị, chi tiết từng phiếu (cột Diễn giải = `explain`). Tải Excel · Xác nhận · Xóa nháp · Hủy xác nhận (admin). |
+| `/billing` | Tính tiền thuê (GĐ2): chọn hợp đồng + **mẫu kỳ** + tháng kết thúc kỳ, hoặc **khoảng ngày**. Hệ thống **tự lấy bản đang dùng của các file tháng phủ kỳ** (`pickMonthFiles` → `mergeLedgers`) và liệt kê trước khi tính; thiếu tháng thì báo "Thiếu file tháng MM/YYYY" và không cho tính. File cũ nhiều tháng chỉ còn ở mục **Dự phòng**. Bấm Tính → tự lưu **bản nháp** và mở trang kết quả. **Kiểm tra trước (A5):** chọn xong hợp đồng + kỳ, màn tính tự đọc các file MISA đó (`precheckRent`, chỉ đọc) và báo mã chưa có đơn giá (bấm Tính sẽ dừng; nút thêm mã vào bảng giá) cùng các điểm "Cần kiểm tra". |
+| `/billing/calculations/[id]` | Cảnh báo, tổng hợp theo thiết bị, chi tiết từng phiếu (cột Diễn giải = `explain`). Tải Excel · Xác nhận · Xóa nháp · Hủy xác nhận (admin). **Cần kiểm tra (A5):** cảnh báo khi tính (phiếu lệch ngày quá 14 ngày, file) + cảnh báo của trung tâm cảnh báo cho riêng kho hợp đồng trong kỳ (âm mới trong kỳ, mã/tên khác MISA; âm sẵn từ đầu kỳ thu gọn), lưu ở `result.checks` lúc tính. Chỉ nhắc: Xác nhận không bị chặn, hộp xác nhận ghi "Còn N cảnh báo cần kiểm tra, vẫn xác nhận?". Bản tính trước A5 không có `checks`. |
 | `/billing/history` | Lịch sử, lọc theo hợp đồng / trạng thái / loại (kỳ HSTT hay khoảng ngày). |
 | `/billing/uploads` | File MISA đã tải (kỳ dữ liệu, bản 13/16 cột, cảnh báo). |
 | `/billing/contracts`, `/billing/contracts/[id]` | Hợp đồng, đơn giá theo ngày, mã MISA gộp vào từng dòng, mã không tính tiền, ngày miễn tính riêng. Mã chưa khai báo khi tính → link "Thêm các mã này vào hợp đồng". |
@@ -25,7 +25,7 @@ Engine tính **tiền thuê thiết bị** (mục I của BB đối chiếu giá
 | `/billing/alerts` | **Trung tâm cảnh báo** (GĐ2, chỉ đọc, mọi vai trò billing): chọn mẫu kỳ + tháng ("Tháng dương lịch" = 1 tháng dữ liệu) hoặc khoảng ngày (URL chia sẻ được). 5 loại: tồn âm (tồn cuối ngày < 0; chia **Âm mới trong kỳ** (tồn đầu kỳ ≥ 0: ngày âm đầu tiên + phiếu xuất ngày đó + tồn thấp nhất, hiện mặc định) và **Âm sẵn từ đầu kỳ** (tồn đầu kỳ < 0: số dư đầu kỳ, thẻ riêng thu gọn); Excel có cột Nhóm; kho công ty tách riêng), thiếu đơn giá (giống engine, `findUnknownCodes`), kho chưa có hợp đồng (bỏ kho công ty; hợp đồng giả định chỉ tính khi bật công tắc), kho/mã trong bảng giá không có trong file tháng nào đang dùng, lệch tên/ĐVT (bảng giá + tên kho hợp đồng, so với danh mục MISA đã lưu như `/billing/prices`). Lọc loại, tìm kho/hợp đồng/mã, bật/tắt kho công ty, xuất Excel (`/api/billing/alerts/xlsx`, cùng bộ lọc). Code: `alerts.ts` (quy tắc), `alert-list.ts` (client-safe), `alerts-server.ts` (dùng lại `loadBillingContracts` + `loadPeriodLedger` của báo cáo), `alerts-export.ts`, `company-warehouses.ts`. |
 | `/billing/periods` | **Mẫu kỳ** (0040): ngày bắt đầu 1–28 + 1/3/6/12 tháng. Mọi người xem, chỉ admin thêm/sửa/xóa. Hợp đồng gán **mẫu kỳ mặc định** ở tab Chung. |
 | `/billing/compare` | **Chỉ admin.** Đối chiếu với tool Excel (xem dưới). |
-| `/billing/customers`, `/billing/customers/[id]` | Khách hàng (Bên A) của HSTT. Xóa: chỉ admin, không xóa được khi còn hợp đồng dùng. |
+| `/partners`, `/partners/[id]` | Bên A của HSTT là một **đối tác** trong danh mục dùng chung (0050, B2; `docs/thiet-ke-b2-b4-doi-tac.md`). `/billing/customers*` chỉ còn chuyển hướng sang đây. Xóa đối tác: chỉ admin, không xóa được khi còn dự án hoặc hợp đồng dùng. B4: mỗi đối tác có danh sách công trình (dự án) kèm hợp đồng bill của từng công trình; hợp đồng gắn công trình ở ô **Công trình** của form hợp đồng (`billing_contracts.project_id`) hoặc khi nhập sheet CONG_TRINH (theo Mã kho MISA, chỉ gắn hợp đồng chưa có công trình). |
 | `/billing/contracts/[id]?tab=hstt` | Tab **HSTT** của hợp đồng: Bên A, loại/ngày ký HĐ, dự án, câu "Căn cứ…", VAT, nợ ban đầu, bảng giá vận chuyển, tạm ứng. |
 | `/admin/company` | **Chỉ admin.** Thông tin công ty (Bên B). |
 
@@ -61,6 +61,7 @@ file .xlsx MISA ──parseMisaLedger──▶ Ledger ──(mergeLedgers nếu 
 | `contracts/vietpanel-senci.ts` | Hợp đồng mẫu (seed 0029, dữ liệu test). |
 | `contract-config.ts` | Hàng DB → `ContractConfig`, tách/kiểm tra danh sách mã (dùng được ở client). |
 | `ledger-checks.ts` | `findUnknownCodes`, `warningsForWarehouse` (server, vì import parser/exceljs). |
+| `calc-checks.ts` | **A5:** `contractChecks` = `buildAlerts` của trung tâm cảnh báo cho 1 hợp đồng (theo ngày chứng từ, không áp sửa tay), lọc kho của hợp đồng. Nhóm/đếm cho giao diện: `groupCalcChecks`, `attentionCount` (`alert-list.ts`, client-safe). `billing-verify-recalc` không so `checks` (phụ thuộc danh mục MISA lúc tính). |
 | `periods.ts`, `amounts.ts` | Kỳ/tháng, gợi ý file phủ kỳ; làm tròn 4 số lẻ, phát hiện số lượng lẻ. |
 | `server.ts`, `queries.ts` | Đọc file từ Storage, nạp hợp đồng/hợp đồng giả định, truy vấn dùng chung (server-only). |
 | `compare.ts` | Tính mọi hợp đồng giả định cho trang đối chiếu. |
@@ -96,11 +97,20 @@ Kế hoạch và khảo sát file làm tay: `docs/hstt/hstt-export-plan.md` (m�
 | `hstt-export.ts`, `hstt-text.ts` | Điền file mẫu; câu "Căn cứ…" và tên file. |
 | `app/actions/billing-hstt.ts` | Action: công ty, khách hàng, tab HSTT hợp đồng, dữ liệu kỳ. |
 
+### Nhập / xuất hợp đồng bằng Excel
+
+Trang `/billing/contracts/import` (kế toán + admin), nút **Nhập Excel** / **Xuất Excel** ở danh sách hợp đồng, **Xuất Excel hợp đồng này** ở trang hợp đồng (cả Chỉ xem).
+- **Một file cho cả hợp đồng**, mỗi sheet một loại dữ liệu, dòng nào cũng có Mã kho (`lib/billing/contract-sheet.ts`): `HOP_DONG` (thông tin hợp đồng + tab HSTT, Bên A tìm theo mã hoặc MST đối tác), `VAN_CHUYEN`, `TAM_UNG`, `LICH_SU_CONG_NO`, `DON_GIA` (bố cục file giá, không có cột Tên kho / Số HĐ / Khách hàng).
+- **Quy tắc:** sheet / cột vắng = giữ; ô trống = xóa, trừ các ô không thể trống (Có/Không, ngày đầu kỳ, VAT, khách hàng, công trình, loại HĐ) = giữ. Mã kho có trong một sheet danh sách thì danh sách đó được thay toàn bộ (dòng chỉ có Mã kho = xóa hết). Mã kho chưa có hợp đồng thì tạo mới. Xe đã dùng trong kỳ thì chuyển sang không dùng thay vì xóa. Lịch sử công nợ phải khớp nợ đầu kỳ.
+- **Code:** `contract-import.ts` (đọc + đối chiếu + payload, test `contract-import.test.ts`), `contract-export.ts` (xuất / file mẫu, cùng bố cục), `contract-import-server.ts` (đọc trạng thái hiện tại), actions `app/actions/billing-contract-import.ts` (xem trước → xác nhận; xác nhận đọc lại file, so dấu vân tay với bản xem trước), route `/api/billing/contracts/{template,export}`.
+- **Ghi một lần:** RPC `billing_import_contracts` (**0058**, đã duyệt 15/12/2026, cần 0050): kiểm tra dữ liệu không đổi kể từ lúc xem trước (`updated_at`, số dòng), ghi hợp đồng, HSTT, danh sách, rồi gọi `billing_import_price_lines` trong cùng transaction. Lỗi ở đâu cũng không ghi gì. Chưa apply 0058 thì xem trước và xuất chạy được, bấm Xác nhận báo lỗi.
+
 ### Mẫu HSTT riêng cho khách (GĐ4)
 
 Hướng dẫn cho kế toán: `docs/hstt/cach-tu-lam-mau.md`. Admin tải mẫu `.xlsx` riêng lên `/billing/templates`, kế toán/admin gán mẫu cho hợp đồng ở tab HSTT; nút **Tải HSTT** dùng phiên bản mới nhất của mẫu đã gán, không gán thì dùng mẫu chuẩn.
 
 - **Quy ước mẫu** (`hstt-placeholders.ts`): ô **Z1** khai báo vai trò sheet (`sheet:dntt|dccn|xncn|gia-tri|khoi-luong`, `sheet:huong-dan` bị bỏ khi xuất); engine tìm biểu theo Z1, mẫu có thể chỉ có một số biểu, sheet không có Z1 giữ nguyên. Dấu dòng ở cột Z phải liền nhau, đúng thứ tự. Cột dữ liệu bảng thiết bị cố định (A–K), mục II Vận chuyển bắt buộc.
+- **Mẫu của khách (A6, P1 + P2, thiết kế `docs/thiet-ke-a6-mau-khach.md`):** cột tự chọn `{{tb.*}}` / `{{vc.*}}` trên các dòng mẫu của bảng (`columnMap` trong `hstt-template.ts`, `mappedTablePlan` trong `hstt-export.ts`; bảng không có thì giữ cột A–K, mẫu chuẩn không đổi); vai trò `sheet:chung` (nhiều sheet, chỉ điền placeholder); placeholder số kỳ và lũy kế (`{{ky.so}}`, `{{lk.*}}`, `{{ky_nay.*}}`, `{{dat_coc.tong}}`, `{{khau_tru.tong}}`) tính bằng `cumulativeFor` (`hstt-totals.ts`) từ hóa đơn làm tay (`billing_debt_history`) + các tháng đã xác nhận (`confirmedValues`); thiếu tháng thì route tải trả 409 (`HsttCumulativeMissingError`). Test: `hstt-customer-template.test.ts`.
 - **Kiểm tra** (`validateTemplate` trong `hstt-template.ts`): lỗi chặn lưu (placeholder lạ, ô số ghép chữ, thiếu/trùng/hở dấu dòng, trùng vai trò, công thức/liên kết ra file ngoài, macro, > 2MB, biểu đồ, hình vẽ, ảnh trong Header/Footer); cảnh báo vẫn lưu được. Câu thông báo: `HsttTemplates.issue.<code>` (test `hstt-template-issues.test.ts`).
 - **Tải file thử**: `POST /api/billing/hstt-templates/preview` (admin) sinh HSTT từ file đang tải lên bằng dữ liệu T09/2026 Việt Panel (`__fixtures__/hstt-t09-2026-vietpanel.json`, 800.796.900đ), không lưu gì.
 - **Mẫu chuẩn để chỉnh**: `GET /api/billing/hstt-templates/standard` (`buildEditableTemplate`: hiện cột Z + sheet `HUONG_DAN`).
@@ -116,7 +126,7 @@ Hướng dẫn cho kế toán: `docs/hstt/cach-tu-lam-mau.md`. Admin tải mẫu
 | `app/actions/billing-hstt-templates.ts` | Kiểm tra, lưu, dùng lại phiên bản, ngừng/dùng lại, xóa (admin); gán mẫu (kế toán + admin). |
 
 **Thêm một hợp đồng mới cho HSTT:**
-1. **Khách hàng** → thêm Bên A (tên in hoa, tên viết thường dùng trong câu "Căn cứ", tên rút gọn cho tên file, MST, TK, đại diện).
+1. **Đối tác** (`/partners`) → thêm hoặc nhập Excel đối tác làm Bên A (tên in hoa, tên viết thường dùng trong câu "Căn cứ", tên rút gọn cho tên file, MST, TK, đại diện).
 2. Hợp đồng → **tab HSTT**: chọn Bên A, loại HĐ, ngày ký, tên + địa chỉ dự án (số HĐ sửa ở tab Chung), VAT; kiểm tra câu "Căn cứ" xem trước (sửa tay nếu cần).
 3. **Nợ ban đầu** = nợ cuối kỳ của tháng cuối cùng làm tay + tháng đó. Các tháng đến hết tháng đó không xuất HSTT trên web.
 4. Bảng giá vận chuyển (mỗi loại xe một dòng; xe đã dùng ở kỳ nào thì chỉ "Ngừng dùng", không xóa) và các khoản tạm ứng + ghi chú.
@@ -145,13 +155,21 @@ Migration (tạo file mới, không sửa file cũ):
 | `0032_billing_demo_and_decimal.sql` | `is_demo`, unique (`misa_kho`, `is_demo`), `total_amount numeric(20,4)`, trigger chặn xác nhận hợp đồng giả định. |
 | `0033`–`0037` | GĐ1: role "Chỉ xem", file MISA theo tháng, bảng giá phẳng, cutover (xem `docs/billing-gd1-trien-khai.md`). |
 | `0038_billing_hstt.sql` | GĐ3, chỉ thêm bảng: `company_profile` (Bên B, 1 dòng, chỉ admin sửa), `billing_customers` (Bên A), `billing_contract_hstt` (1:1 hợp đồng, bảng phụ để không đổi `billing_contracts`), `billing_transport_prices`, `billing_contract_advances`, `billing_period_inputs` / `_transport` / `_deductions`. RLS: đọc `is_billing_viewer`, ghi `is_billing_user`. Quay lại: `supabase/revert/0038_billing_hstt.revert.sql`. |
+| `0044_billing_period_lock.sql` | Khóa dữ liệu kỳ HSTT ở DB khi kỳ đã có bản tính xác nhận (trước đó chỉ khóa ở server action). |
+| `0045_billing_calc_integrity.sql` | DB không tin số tiền được gửi lên khi xác nhận: chặn sửa `total_amount` / `result` / `contract_snapshot` của bản nháp qua API. |
+| `0046_billing_period_payments.sql` | Biên bản xác nhận công nợ: số / ngày hóa đơn của kỳ, bảng `billing_period_payments` (từng lần thanh toán; `paid_in_period` = tổng). |
+| `0047_billing_debt_history.sql` | `billing_debt_history`: hóa đơn và thanh toán trước khi dùng web, nhập ở tab HSTT hợp đồng. |
+| `0048_billing_voucher_dates.sql` | A7 + A2 + A3: `date_basis` + `voucher_overrides` trên bản tính, bảng `billing_voucher_overrides` (trigger khóa kỳ đã xác nhận), `count_delivery_day` / `count_return_day` trên hợp đồng và bản tính. Quy tắc: `docs/billing-rules.md` mục 7a. |
+| `0049_billing_hstt_range_exports.sql` | A4: `billing_hstt_exports.kind` (`period` / `range`) + `period_from` / `period_to`; tháng và nợ cuối kỳ để trống với `range`. |
+| `0050_partners.sql` | B2–B4: `clients` thành danh mục đối tác (thêm cột Bên A, vai trò KH/NCC, quan hệ), Bên A chuyển sang `billing_contract_hstt.client_id`, `billing_customers` khóa ghi (giữ `client_id` = đối tác đã chuyển sang), kế toán sửa được đối tác/dự án, `projects.address`, `billing_contracts.project_id`, RPC `partners_import`. Kiểm tra: `supabase/revert/check-partners-migration.sql`; backup: `backup-partners.sql`; quay lại: `0050_partners.revert.sql`. |
 | `0039_billing_hstt_seed_vietpanel.sql` | Seed TP + Việt Panel từ HSTT T08/2026 (nợ ban đầu 2.906.447.532 cuối 08/2026). |
 | `0041_billing_hstt_templates.sql` | GĐ4, chỉ thêm: `billing_hstt_templates`, `billing_hstt_template_versions` (không sửa; bản đang dùng = số phiên bản lớn nhất; `reused_from` cho "Dùng lại phiên bản này"), `billing_contract_hstt_templates` (bảng phụ, không có dòng = mẫu chuẩn), `billing_hstt_exports` (log tải HSTT, giữ lại khi xóa hợp đồng), RPC `billing_add_hstt_template_version`, bucket **`billing-templates`** (private, 2MB). RLS: đọc Chỉ xem; quản lý mẫu: admin; gán: kế toán + admin. Quay lại: `supabase/revert/0041_billing_hstt_templates.revert.sql`. |
 | `0040_billing_period_presets.sql` | GĐ2, chỉ thêm bảng: `billing_period_presets` (seed "26→25 (1 tháng)", "Tháng dương lịch"; ghi: chỉ admin) + bảng phụ `billing_contract_period_presets` (mẫu mặc định của hợp đồng; ghi: admin + kế toán; `on delete restrict`: mẫu đang được hợp đồng dùng thì không xóa được, chỉ "Ngừng dùng"). Bản tính không thêm cột: `upload_ids` đã trỏ đúng phiên bản file tháng. Quay lại: `supabase/revert/0040_billing_period_presets.revert.sql`. |
+| `0058_billing_contract_import.sql` | Nhập hợp đồng bằng Excel: chỉ thêm hàm `billing_import_contracts` (ghi hợp đồng + HSTT + vận chuyển + tạm ứng + lịch sử công nợ + đơn giá trong một transaction). Cần 0050. |
 
 Không cần biến môi trường mới: dùng `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` sẵn có. `exceljs` chạy ở runtime Node (server action, route `/api/billing/calculations/[id]/xlsx`).
 
-> ⚠ **`.env.local` hiện trỏ tới project PRODUCTION `surnokungqebqzzlyrsz`** (không có database dev riêng). `npm run dev` trên localhost ghi thẳng vào dữ liệu thật; các script seed cũng vậy.
+> ⚠ **`.env.local` hiện trỏ tới project PRODUCTION `surnokungqebqzzlyrsz`**. `npm run dev` trên localhost ghi thẳng vào dữ liệu thật; các script seed cũng vậy. Thử thao tác ghi thì dùng database dev + dev-internal.ringlocktp.vn (E0, `docs/moi-truong-dev.md`).
 
 `supabase/revert/0032_billing_demo_and_decimal.revert.sql` là bản revert **chỉ để dự phòng**, không phải migration (nằm ngoài `migrations/` để `db push` không chạy). **Không chạy** khi chỉ muốn dọn dữ liệu giả định: code hiện tại cần schema của 0032. `supabase/revert/check-real-contracts.sql` in số lượng + MD5 của hợp đồng thật để so trước/sau khi seed hoặc dọn.
 

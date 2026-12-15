@@ -4,7 +4,6 @@ import type {
   BillingContract,
   BillingContractAdvance,
   BillingContractHstt,
-  BillingCustomer,
   BillingDebtHistory,
   BillingPeriodDeduction,
   BillingPeriodInput,
@@ -15,6 +14,7 @@ import type {
 } from "@/lib/db/types";
 import {
   confirmedDebts,
+  confirmedValues,
   hsttMissing,
   hsttTransportRows,
   openingDebtInfo,
@@ -23,15 +23,24 @@ import {
   type OpeningDebtSource,
   type SavedPeriodTransport,
 } from "./hstt-data";
-import { closingDebt, computeHsttTotals, debtChain, type HsttTotals } from "./hstt-totals";
+import {
+  closingDebt,
+  computeHsttTotals,
+  cumulativeFor,
+  debtChain,
+  type CumulativeResult,
+  type HsttTotals,
+} from "./hstt-totals";
 import { debtHistoryTotal, type DebtHistory, type DebtHistoryLine, type LedgerPayment, type LedgerPeriod } from "./hstt-ledger";
-import type { HsttInput } from "./hstt-export";
+import type { HsttCustomer, HsttInput } from "./hstt-export";
+import { BEN_A_COLUMNS, partnerAsBenA, type BenAPartner } from "@/lib/partners/partner-fields";
 
 export interface HsttContext {
   calc: BillingRentCalculation;
   contract: BillingContract;
   hstt: BillingContractHstt | null;
-  customer: BillingCustomer | null;
+  /** Bên A: the contract's partner (clients, 0050) in the HSTT shape. */
+  customer: HsttCustomer | null;
   company: CompanyProfile | null;
   advances: BillingContractAdvance[];
   /** The period's saved inputs (shared by every calculation of the period). */
@@ -58,6 +67,8 @@ export interface HsttContext {
    * changed after they were saved): they are left out, and the XNCN is refused.
    */
   debtHistoryMismatch: { total: number; expected: number } | null;
+  /** Period number + value before this period (A6); null for a custom date range. */
+  cumulative: CumulativeResult | null;
   missing: HsttMissing[];
 }
 
@@ -101,9 +112,9 @@ export async function loadHsttContext(
   if (!contract) return null;
 
   const inputIds = (inputs ?? []).map((i) => i.id);
-  const [{ data: customer }, { data: transportRows }, { data: deductionRows }, { data: paymentRows }] = await Promise.all([
-    hstt?.customer_id
-      ? supabase.from("billing_customers").select("*").eq("id", hstt.customer_id).maybeSingle()
+  const [{ data: partner }, { data: transportRows }, { data: deductionRows }, { data: paymentRows }] = await Promise.all([
+    hstt?.client_id
+      ? supabase.from("clients").select(BEN_A_COLUMNS).eq("id", hstt.client_id).maybeSingle<BenAPartner>()
       : Promise.resolve({ data: null }),
     inputIds.length
       ? supabase.from("billing_period_transport").select("*").in("period_input_id", inputIds)
@@ -115,6 +126,7 @@ export async function loadHsttContext(
       ? supabase.from("billing_period_payments").select("*").in("period_input_id", inputIds).order("sort_order")
       : Promise.resolve({ data: [] }),
   ]);
+  const customer = partner ? partnerAsBenA(partner) : null;
 
   const transportBy = Map.groupBy(transportRows ?? [], (r) => r.period_input_id);
   const deductionsBy = Map.groupBy(deductionRows ?? [], (r) => r.period_input_id);
@@ -132,7 +144,7 @@ export async function loadHsttContext(
   });
   const vatPercent = hstt ? Number(hstt.vat_percent) : 8;
 
-  const confirmed = confirmedDebts({
+  const confirmedInput = {
     vatPercent,
     calcs: confirmedCalcs ?? [],
     inputs: (inputs ?? []).map((i) => ({
@@ -142,7 +154,18 @@ export async function loadHsttContext(
       transport: (transportBy.get(i.id) ?? []).map((t) => ({ ...t, unit_price: Number(t.unit_price) })),
       deductions: (deductionsBy.get(i.id) ?? []).map((d) => ({ amount: Number(d.amount) })),
     })),
-  });
+  };
+  const confirmed = confirmedDebts(confirmedInput);
+  // Period number and "lũy kế" of customer templates (A6); a range has none.
+  const cumulative = calc.period_month
+    ? cumulativeFor({
+        month: calc.period_month,
+        handMadeUntil: hstt?.opening_debt_month ?? null,
+        handInvoices: (historyRows ?? []).filter((r) => r.kind === "invoice").map((r) => Number(r.amount)),
+        confirmed: confirmedValues(confirmedInput),
+        vatPercent,
+      })
+    : null;
 
   // A custom date range (A4) has no period data, even when it starts on a period's first day.
   const range = !calc.period_month;
@@ -244,6 +267,7 @@ export async function loadHsttContext(
     history,
     chainHistory,
     debtHistoryMismatch,
+    cumulative,
     missing,
   };
 }
@@ -276,6 +300,8 @@ export function toHsttInput(ctx: HsttContext): HsttInput {
     },
     items: calc.result.items,
     excludedReason: reasons.join("; "),
+    cumulative: ctx.cumulative?.ok ? ctx.cumulative.value : null,
+    cumulativeMissingMonth: ctx.cumulative && !ctx.cumulative.ok ? ctx.cumulative.missingMonth : null,
     transport: ctx.transport,
     deductions: ctx.deductions.map((d) => ({ label: d.label, amount: d.amount })),
     debt: {

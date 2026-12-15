@@ -23,7 +23,11 @@ const STANDARD_TEMPLATE = join(process.cwd(), "docs", "hstt", "hstt-template.xls
  * 09/2026 of Việt Panel (800.796.900 after tax), the same snapshot the tests
  * use (scripts/hstt-snapshot.mts).
  */
-export const HSTT_SAMPLE_INPUT = sample as unknown as HsttInput;
+/** Sample data of the template preview; the cumulative figures (A6) are made up (period 03). */
+export const HSTT_SAMPLE_INPUT: HsttInput = {
+  ...(sample as unknown as HsttInput),
+  cumulative: { periodNo: 3, previous: { beforeTax: 1_480_000_000, afterTax: 1_598_400_000 } },
+};
 
 export const sha256Of = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 

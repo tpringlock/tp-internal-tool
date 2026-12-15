@@ -56,6 +56,7 @@ export async function addProject(
     metadata: { code: parsed.data.code },
   });
   revalidatePath("/admin/projects");
+  revalidatePath("/partners", "layout");
   // Refresh the Documents workspace (client sidebar + counts live in its layout).
   revalidatePath("/documents", "layout");
   return { success: t("projectCreated", { name: parsed.data.name }) };
@@ -100,6 +101,7 @@ export async function editProject(
   });
   revalidatePath("/admin/projects");
   revalidatePath(`/admin/projects/${id}`);
+  revalidatePath("/partners", "layout");
   // Refresh the Documents workspace (client sidebar + counts live in its layout).
   revalidatePath("/documents", "layout");
   return { success: t("projectUpdated") };
@@ -147,7 +149,7 @@ export async function deleteProject(
     metadata: { name },
   });
   revalidatePath("/admin/projects");
-  revalidatePath(`/admin/clients/${deleted.client_id}`);
+  revalidatePath(`/partners/${deleted.client_id}`);
   // Refresh the Documents workspace (client sidebar + counts live in its layout).
   revalidatePath("/documents", "layout");
   return { success: t("projectDeleted", { name }) };
@@ -199,7 +201,7 @@ export async function deleteProjects(
 
   revalidatePath("/admin/projects");
   for (const clientId of clientIds) {
-    revalidatePath(`/admin/clients/${clientId}`);
+    revalidatePath(`/partners/${clientId}`);
   }
 
   return {

@@ -106,18 +106,18 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 - [x] **(anh)** Duyệt SQL 0048 (07/12/2026).
 - [x] Chạy 0048 trên DB dev (07/12/2026), test A7 + A2 trên dev-internal (anh xác nhận chạy đúng; khoản lệch 511.333đ là do kế toán chỉnh tay / nhập MISA muộn).
-- [ ] Test A3 trên dev-internal.
-- [ ] Trước khi apply production:
-  - chạy các file backup billing;
-  - `check-real-contracts.sql` phải đúng mốc trong `CLAUDE.md`.
-- [ ] **(anh)** Apply 0048 + 0049 lên production (`--dry-run` chỉ liệt kê 0048 và 0049).
-- [ ] Sau khi apply:
-  - `check-real-contracts.sql` vẫn đúng mốc;
-  - `billing-verify-recalc` ra **0 khác biệt**;
-  - Việt Panel vẫn ra **806.342.923đ** và **800.796.900đ**.
-- [ ] tsc, lint, test, build.
-- [ ] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` → kiểm tra trang thật (chỉ đọc).
-- [ ] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày).
+- [x] Test A3, A4 trên dev-internal (anh, 07/12/2026).
+- [x] Trước khi apply production (07/12/2026):
+  - backup billing, billing-gd1, billing-hstt, billing-debt-history → `~/tp-backups/*-truoc0048.json`;
+  - `check-real-contracts.sql`: đúng mốc trừ `contracts_md5` (chỉ `updated_at` Việt Panel đổi do lưu lại 02/12, xem `CLAUDE.md`).
+- [x] **(anh)** Apply 0048 + 0049 lên production (`npx supabase db push --remote`; `--dry-run` chỉ liệt kê 0048 và 0049).
+- [x] Sau khi apply:
+  - `check-real-contracts.sql` giống hệt trước khi apply; backup `*-sau0048.json`;
+  - `billing-verify-recalc`: 6 bản khớp từng dòng (Việt Panel T09 656.478.611đ); 7 bản nháp cũ thiếu file MISA (file đã bị xóa trên web), như trước khi apply;
+  - Việt Panel 806.342.923đ / 800.796.900đ: test golden qua.
+- [x] tsc, lint, test, build.
+- [x] PR → gộp vào `dev` → test trên dev-internal → gộp vào `main` (PR #14, 07/12/2026) → kiểm tra trang thật (chỉ đọc).
+- [x] Cập nhật `docs/billing-module.md`, `docs/billing-rules.md` (ngày chứng từ, sửa ngày, cách tính ngày; `billing-rules.md` mục 7a, 7b).
 
 ---
 
@@ -125,39 +125,44 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### B2, B3, B4. Danh mục đối tác
 
-- [ ] Viết thiết kế chi tiết:
+- [x] Viết thiết kế chi tiết (`docs/thiet-ke-b2-b4-doi-tac.md`):
   - bảng dữ liệu, quyền;
   - cách ghép `clients` với `billing_customers`;
   - cách chuyển dữ liệu đang có.
-- [ ] **(anh)** Duyệt thiết kế.
-- [ ] Viết bản nháp migration 0050 + file revert. Cập nhật `lib/db/types.ts`.
-- [ ] Script chuyển dữ liệu đang có:
-  - có chế độ chạy thử (dry-run);
-  - liệt kê các dòng không tự ghép được để anh chọn.
-- [ ] Nhập Excel theo file mẫu B1: xem trước thêm mới / cập nhật / lỗi; cột vắng thì giữ nguyên giá trị cũ.
-- [ ] Trang danh mục đối tác: vai trò khách hàng / nhà cung cấp, nhóm quan hệ, danh sách công trình.
-- [ ] Gắn hợp đồng bill với công trình (B4). Bên A trên HSTT lấy từ danh mục đối tác.
-- [ ] Test: nhập Excel, ghép dữ liệu, quyền.
+- [x] **(anh)** Duyệt thiết kế (08/12/2026).
+- [x] Migration 0050 + file revert (`supabase/revert/0050_partners.revert.sql`). Cập nhật `lib/db/types.ts`.
+- [x] Chuyển dữ liệu đang có: chạy luôn trong 0050 (chỉ 2 dòng Bên A: Việt Panel ghép `KH-0159` theo MST, khách TEST của `thacons-01` thành `BENA-*`). Chạy thử = apply trên DB dev + `supabase/revert/check-partners-migration.sql`.
+- [x] Nhập Excel sheet KHACH_HANG theo file mẫu B1: xem trước thêm mới / cập nhật / đổi mã / lỗi, chọn ghép dòng trùng tên; cột vắng thì giữ nguyên giá trị cũ. Xuất danh mục ra đúng bố cục để sửa rồi nhập lại.
+- [x] Trang danh mục đối tác `/partners`: vai trò khách hàng / nhà cung cấp, quan hệ, dự án, hợp đồng dùng làm Bên A.
+- [x] Bên A trên HSTT lấy từ danh mục đối tác (`billing_contract_hstt.client_id`).
+- [x] B3: nhập sheet NHA_CUNG_CAP (chọn sheet khi nhập, cùng mã = cùng đối tác), lọc và hiện quan hệ với TP ở danh sách. Thanh bên Tài liệu tạm chỉ liệt kê khách hàng (NCC đã có tài liệu vẫn hiện) cho tới C2.
+- [x] B4: gắn hợp đồng bill với công trình (ô Công trình ở form hợp đồng, nhập sheet CONG_TRINH theo Mã kho MISA), công trình trên trang đối tác (thêm, sửa, địa chỉ, hợp đồng của từng công trình), xuất sheet CONG_TRINH.
+- [x] Test: nhập Excel, ghép dữ liệu, xuất/nhập lại, quyền (`lib/partners/*.test.ts`, `lib/auth/partner-guards.test.ts`).
+- [x] Chạy 0050 trên DB dev, `check-partners-migration.sql` (10/12/2026: `bena_field_diffs` rỗng, không hợp đồng nào thiếu Bên A).
+- [ ] **(anh)** Trên dev-internal: thử bằng tài khoản manager / kế toán / Chỉ xem / employee, tải lại HSTT Việt Panel so với bản trước.
 
 ### C1. Thêm loại file
 
-- [ ] `lib/documents/file-types.ts`: kiểm tra đuôi file và phần đầu nội dung file. Test với file thật và file đổi đuôi.
-- [ ] Viết bản nháp migration 0051:
+- [x] `lib/documents/file-types.ts`: kiểm tra đuôi file và phần đầu nội dung file. Test với file thật và file đổi đuôi.
+- [x] Viết bản nháp migration 0051 (thiết kế `docs/thiet-ke-c1-loai-file.md`, **(anh)** duyệt 09/12/2026):
   - danh sách loại file được phép;
   - thêm email, website, Zalo vào `company_profile`;
   - file revert.
-- [ ] Form tải lên: thêm loại file, giới hạn 50MB, đổi chữ ô xác nhận.
-- [ ] Tên chuẩn giữ đuôi gốc của file (`naming.ts`).
-- [ ] Route xem và tải trả đúng Content-Type:
+- [x] Form tải lên: thêm loại file, giới hạn 50MB, đổi chữ ô xác nhận. Tải thẳng từ trình duyệt lên Storage (Vercel chặn request trên 4,5 MB), server đọc lại phần đầu file rồi mới lưu.
+- [x] Tên chuẩn giữ đuôi gốc của file (`naming.ts`).
+- [x] Route xem và tải trả đúng Content-Type (dạng stream, file trên 4,5 MB vẫn tải được):
   - PDF và ảnh: xem được ngay;
   - loại khác: tải về, kèm `nosniff`.
-- [ ] Bảng hồ sơ: biểu tượng theo loại file.
+- [x] Bảng hồ sơ: biểu tượng theo loại file.
+- [x] Email, website, Zalo ở `/admin/company`.
 
 ### Kiểm tra và đưa lên (bản 2)
 
-- [ ] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev → test trên dev-internal.
-- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt.
-- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+- [x] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev.
+- [ ] **(anh)** Test trên dev-internal.
+- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt. Các bước: `docs/trien-khai-dot1-ban2-3.md` (bản 2 và bản 3 lên cùng một lần).
+- [x] tsc, lint, test, build. PR → `dev` (#16–#19).
+- [ ] PR `dev` → `main`.
 
 ---
 
@@ -165,63 +170,67 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 ### C2, C3. Khu tài liệu và folder
 
-- [ ] Viết thiết kế chi tiết:
+- [x] Viết thiết kế chi tiết (`docs/thiet-ke-c2-c3-khu-folder.md`, nháp `supabase/drafts/0052_document_folders.sql`):
   - bảng folder dạng cây, khu tài liệu;
   - quyền xem theo cây (RLS);
   - quyền tải lên khu Hành chính do admin cấp;
   - cách chuyển mỗi dự án thành một folder.
-- [ ] **(anh)** Duyệt thiết kế.
-- [ ] Viết bản nháp migration 0052 + file revert + script chuyển dữ liệu (có chạy thử).
-- [ ] Giao diện:
+- [x] **(anh)** Duyệt thiết kế (09/12/2026, theo các đề xuất ở mục 9).
+- [x] Viết bản nháp migration 0052 + file revert + script chuyển dữ liệu (có chạy thử: Postgres cục bộ, RLS từng vai trò, revert rồi chạy lại).
+- [x] Giao diện:
   - thanh bên ba khu;
   - tạo và đổi tên folder;
   - breadcrumb;
   - trên điện thoại chuyển thành drawer.
-- [ ] Admin: trang cấp quyền tải lên khu Hành chính.
-- [ ] Số đếm tài liệu theo folder.
-- [ ] Test quyền: nhân viên, người được cấp quyền, admin.
+- [x] Admin: trang cấp quyền tải lên khu Hành chính (`/admin/document-access`).
+- [x] Số đếm tài liệu theo folder (RPC, cộng dồn folder con).
+- [ ] Test quyền: nhân viên, người được cấp quyền, admin. (Đã test ở DB cục bộ; còn thử trên dev-internal sau khi apply 0052.)
 
 ### C4. Share link mang nhận diện TP
 
-- [ ] Làm bản mẫu giao diện → **(anh)** duyệt.
-- [ ] Migration 0053: `short_code` cho link share.
-- [ ] Route `/s/[code]`. Link `/share/...` cũ vẫn mở được.
-- [ ] `generateMetadata` (tiêu đề = tên file/folder, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro).
-- [ ] Trang share:
+- [x] Làm bản mẫu giao diện (https://claude.ai/artifact/Ks5dvPVNpC9Vyi2ewegucg) + thiết kế `docs/thiet-ke-c4-c6-share.md` → **(anh)** duyệt.
+- [x] Migration 0053 (`supabase/migrations/0053_share_short_links_bundles.sql`, đã duyệt 09/12/2026, **chưa apply**): `short_code` cho link share + bộ chia sẻ (chạy thử trên Postgres cục bộ).
+- [x] Route `/s/[code]` + `/api/s/[code]`. Link `/share/...` cũ vẫn mở được, dùng giao diện mới.
+- [x] `generateMetadata` (tiêu đề = tên file/bộ/đối tác, `noindex`) + `opengraph-image.tsx` (font Be Vietnam Pro trong `assets/fonts/`). `robots.txt` cho phép `/s/` để Zalo/Facebook đọc được ảnh xem trước.
+- [x] Trang share:
   - header logo + tên công ty;
   - slogan "Xây giá trị. Dựng niềm tin";
-  - ảnh tạm `public/share/hero-1..3.jpg`;
-  - số liệu (13 năm, 1000+ công trình, 80+ nhân viên, 300+ khách hàng);
-  - footer lấy từ Hồ sơ công ty.
-- [ ] Không ghi log truy cập khi Zalo hay Facebook tự mở link để tạo ảnh xem trước.
-- [ ] Màn hình 375px không có cuộn ngang.
+  - ảnh tạm `public/share-hero/hero-1..3.jpg` (anh chép ảnh thật đè lên đúng tên file);
+  - số liệu (13 năm, 1000+ công trình, 80+ nhân viên, 300+ khách hàng; sửa ở `lib/documents/share-brand.ts`);
+  - footer lấy từ Hồ sơ công ty (`public_company_contact()`).
+- [x] Không ghi log truy cập khi Zalo hay Facebook tự mở link để tạo ảnh xem trước (`lib/documents/share-bots.ts`).
+- [ ] Thử trên dev-internal sau khi apply 0053: màn hình 375px không có cuộn ngang, dán link vào Zalo thấy tiêu đề + ảnh.
+- [ ] **(anh)** Điền email, website, Zalo ở `/admin/company` (sau khi 0051 lên production).
 
 ### C6. Share nhiều file
 
-- [ ] Bảng bộ chia sẻ + danh sách file trong bộ + RLS (nằm trong 0053).
-- [ ] Bảng hồ sơ có ô chọn nhiều → "Chia sẻ các file đã chọn". Chỉ được chọn file trong **cùng một đối tác**.
-- [ ] Đặt tên bộ chia sẻ, thời hạn, thu hồi. Admin xem được danh sách các bộ chia sẻ.
-- [ ] Trang share bộ file dùng giao diện C4. File bị xóa thì tự biến mất khỏi bộ.
-- [ ] Test: chọn file của hai đối tác khác nhau bị chặn, link đã thu hồi không mở được.
+- [x] Bảng bộ chia sẻ + danh sách file trong bộ + RLS (nằm trong 0053).
+- [x] Bảng hồ sơ (trang folder, trang đối tác, Hành chính) có ô chọn nhiều → "Chia sẻ các file đã chọn". Chỉ được chọn file trong **cùng một đối tác**.
+- [x] Đặt tên bộ chia sẻ, thời hạn, thu hồi (tab "Chia sẻ" của đối tác, trang chi tiết file). Admin xem mọi link ở `/admin/shares`.
+- [x] Trang share bộ file dùng giao diện C4. File bị xóa thì tự biến mất khỏi bộ.
+- [ ] Test trên dev-internal: chọn file của hai đối tác khác nhau bị chặn (đã test ở DB cục bộ), link đã thu hồi không mở được.
 
 ### F1. Hòm thư góp ý, báo lỗi, ticket
 
-- [ ] Thiết kế ngắn → **(anh)** duyệt.
-- [ ] Migration 0054: ticket, bình luận, ảnh đính kèm + RLS.
-- [ ] Nút "Góp ý / Báo lỗi" trên thanh đầu trang: tự lấy trang đang mở, đính kèm ảnh chụp màn hình.
-- [ ] Trang "Ticket của tôi". Trang admin: lọc, phân người xử lý, đổi trạng thái, bình luận.
-- [ ] Test quyền: người tạo chỉ xem được ticket của mình, admin xem tất cả.
+- [x] Thiết kế ngắn `docs/thiet-ke-f1-gop-y.md` → **(anh)** duyệt (10/12/2026, theo các đề xuất ở mục 8).
+- [x] Migration 0054 (`supabase/migrations/0054_feedback_tickets.sql`): ticket, bình luận, ảnh đính kèm + RLS (chạy thử trên Postgres cục bộ).
+- [x] Nút "Góp ý" trên thanh đầu trang: tự lấy trang đang mở, dán / kéo thả / chọn ảnh chụp màn hình.
+- [x] Trang "Góp ý của tôi" (`/feedback`), trang ticket (`/feedback/<id>`). Trang admin `/admin/feedback`: lọc, phân người xử lý, đổi trạng thái, bình luận.
+- [x] Test quyền: người tạo chỉ xem được ticket của mình, người xử lý xem ticket được giao, admin xem tất cả (47 trường hợp trên Postgres cục bộ).
+- [ ] Thử trên dev-internal: gửi góp ý có ảnh, trả lời, giao người xử lý, đổi trạng thái, xem chấm "Có cập nhật".
 
 ### Kiểm tra và đưa lên (bản 3)
 
-- [ ] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev → test trên dev-internal.
-- [ ] **(anh)** Apply production. Kiểm tra trang thật (chỉ đọc).
-- [ ] tsc, lint, test, build. PR → `dev` → `main`.
+- [x] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev (`check-document-folders.sql` sạch, 10/12/2026).
+- [ ] **(anh)** Test trên dev-internal.
+- [ ] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md`. Kiểm tra trang thật (chỉ đọc).
+- [x] tsc, lint, test, build. PR → `dev` (#20–#22).
+- [ ] PR `dev` → `main`.
 
 ---
 
 ## Kết thúc đợt 1
 
-- [ ] Cập nhật `CLAUDE.md` (mô hình dữ liệu, trạng thái đợt 1) và `docs/billing-module.md`.
+- [x] Cập nhật `CLAUDE.md` (mô hình dữ liệu, trạng thái đợt 1) và `docs/billing-module.md`.
 - [ ] Tóm tắt cho anh: file đã sửa, guard đã thêm, lệnh kiểm tra đã chạy, việc còn lại.
 - [ ] **(anh)** Demo với giám đốc.

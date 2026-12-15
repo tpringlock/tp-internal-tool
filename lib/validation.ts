@@ -1,4 +1,8 @@
 import { z, type ZodError } from "zod";
+import { BUNDLE_MAX_FILES, BUNDLE_NAME_MAX } from "@/lib/documents/share-bundles";
+import { isShareDays } from "@/lib/documents/share-code";
+import { FEEDBACK_KINDS, FEEDBACK_MODULES, MAX_IMAGES, TEXT_MAX, TITLE_MAX } from "@/lib/feedback/feedback";
+import { PARTNER_CODE_MAX, PARTNER_CODE_RE, isValidEmail, normalizeTaxCode } from "@/lib/partners/partner-fields";
 
 // Validation messages are stored as translation keys (resolved against the
 // "Validation" message namespace by `translateFieldErrors` at parse time, in
@@ -79,11 +83,112 @@ export const clientSchema = z.object({
   address: optionalText(300),
 });
 
+const checkbox = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());
+
+/** A partner (clients, 0050): the /partners form. */
+export const partnerSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(1, "codeRequired")
+      .max(PARTNER_CODE_MAX, "partnerCodeMax")
+      .regex(PARTNER_CODE_RE, "partnerCodeFormat"),
+    name: z.string().trim().min(1, "nameRequired").max(500, "nameTooLong"),
+    name_normal: optionalText(500),
+    short_name: optionalText(100),
+    tax_code: optionalText(30).transform((v) => normalizeTaxCode(v)),
+    address: optionalText(500),
+    phone: optionalText(100),
+    email: optionalText(200).refine((v) => !v || isValidEmail(v), "emailInvalid"),
+    bank_account: optionalText(100),
+    bank_name: optionalText(300),
+    representative: optionalText(200),
+    representative_title: optionalText(200),
+    contact_name: optionalText(200),
+    contact_phone: optionalText(100),
+    misa_code: optionalText(100),
+    note: optionalText(1000),
+    is_customer: checkbox,
+    is_supplier: checkbox,
+    rents_to_tp: checkbox,
+    rents_from_tp: checkbox,
+    trades_with_tp: checkbox,
+  })
+  .refine((v) => v.is_customer || v.is_supplier, { path: ["is_customer"], message: "partnerRoleRequired" })
+  // Relations only exist for suppliers (0050 clients_relation_check).
+  .transform((v) =>
+    v.is_supplier ? v : { ...v, rents_to_tp: false, rents_from_tp: false, trades_with_tp: false },
+  );
+
 export const projectSchema = z.object({
   name: z.string().trim().min(1, "nameRequired").max(120, "nameTooLong"),
   code: codeSchema,
   client_id: z.string().uuid("chooseClient"),
   status: z.enum(["active", "archived"]),
+});
+
+/** A construction site edited from the partner page (B4): a project plus its address. */
+export const siteSchema = projectSchema.extend({
+  address: optionalText(500),
+});
+
+// --- Document folders (C2 + C3, 0052) -----------------------------------
+
+const folderName = z
+  .string()
+  .transform((v) => v.replace(/\s+/g, " ").trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "folderNameRequired")
+      .max(120, "folderNameTooLong")
+      .refine((v) => !/[/\\:*?"<>|]/.test(v), "folderNameInvalid"),
+  );
+
+/** New folder: under a parent, or top-level in a zone (partner zones need the partner). */
+export const folderCreateSchema = z
+  .object({
+    parent_id: z.union([z.string().uuid(), z.literal("")]).optional().transform((v) => v || null),
+    zone: z.enum(["admin", "customer", "supplier"]).optional(),
+    client_id: z.union([z.string().uuid(), z.literal("")]).optional().transform((v) => v || null),
+    name: folderName,
+  })
+  .refine((v) => v.parent_id || (v.zone && (v.zone === "admin" || v.client_id)), {
+    message: "folderPlaceRequired",
+    path: ["name"],
+  });
+
+/** C6: several files of one zone + partner behind one link (0053). */
+export const shareBundleCreateSchema = z.object({
+  name: z.string().trim().min(1, "bundleName").max(BUNDLE_NAME_MAX, "bundleName"),
+  days: z.coerce.number().refine(isShareDays, "shareDays"),
+  document_ids: z
+    .array(z.string().uuid("bundleFiles"))
+    .min(1, "bundleFiles")
+    .max(BUNDLE_MAX_FILES, "bundleFiles")
+    .refine((ids) => new Set(ids).size === ids.length, "bundleFiles"),
+});
+
+/** F1: a new feedback ticket (0054). Page and browser details are cleaned separately. */
+export const feedbackCreateSchema = z.object({
+  kind: z.enum(FEEDBACK_KINDS, { message: "feedbackKind" }),
+  title: z.string().trim().min(1, "feedbackTitle").max(TITLE_MAX, "feedbackTitle"),
+  description: z.string().trim().max(TEXT_MAX, "feedbackText"),
+  module: z.enum(FEEDBACK_MODULES, { message: "feedbackModule" }),
+});
+
+export const feedbackCommentSchema = z.object({
+  ticket_id: z.string().uuid(),
+  body: z.string().trim().min(1, "feedbackComment").max(TEXT_MAX, "feedbackText"),
+});
+
+/** Screenshots announced before upload: at most MAX_IMAGES at a time. */
+export const feedbackImagesSchema = z.array(z.object({ name: z.string().max(400), size: z.number(), type: z.string() })).max(MAX_IMAGES);
+
+export const folderRenameSchema = z.object({
+  id: z.string().uuid(),
+  name: folderName,
 });
 
 export const memberSchema = z.object({
@@ -180,6 +285,11 @@ export const billingContractSchema = z.object({
   count_delivery_day: z.boolean().default(true),
   count_return_day: z.boolean().default(false),
   active: z.boolean(),
+  // B4: construction site; "" = none, absent = keep.
+  project_id: z
+    .union([z.string().uuid("chooseProject"), z.literal("")])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v || null)),
 });
 
 /** Highest daily unit price accepted (VND); keeps qty x days x price a safe integer. */
@@ -408,21 +518,10 @@ export const companyProfileSchema = z.object({
   dai_dien: hsttText(200),
   chuc_vu: hsttText(200),
   noi_lap: hsttText(100),
-});
-
-/** Bên A (billing_customers, 0038). */
-export const billingCustomerSchema = z.object({
-  ten_in_hoa: z.string().trim().min(1, "nameRequired").max(300, "textTooLong"),
-  ten_thuong: hsttText(300),
-  ten_rut_gon: hsttText(100),
-  dia_chi: hsttText(500),
-  dien_thoai: hsttText(100),
-  so_tk: hsttText(100),
-  ngan_hang: hsttText(300),
-  mst: hsttText(50),
-  dai_dien: hsttText(200),
-  chuc_vu: hsttText(200),
-  note: hsttText(1000),
+  // Contact details for the share pages' footer (0051), not printed on the HSTT.
+  email: hsttText(200).pipe(z.union([z.literal(""), z.string().email("emailInvalid")])),
+  website: hsttText(200),
+  zalo: hsttText(100),
 });
 
 const monthOrEmpty = z
@@ -434,7 +533,8 @@ const monthOrEmpty = z
 export const contractHsttSchema = z
   .object({
     contract_id: z.string().uuid(),
-    customer_id: z
+    /** Bên A: a partner (clients, 0050). */
+    client_id: z
       .union([z.string().uuid(), z.literal("")])
       .nullish()
       .transform((v) => (v ? v : null)),

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";
 import { HsttDebtFormMissingError, buildHstt, type HsttInput } from "./hstt-export";
-import { PLACEHOLDERS } from "./hstt-placeholders";
+import { CUSTOMER_GROUP, PLACEHOLDERS } from "./hstt-placeholders";
 import { VIETPANEL_HISTORY } from "./__fixtures__/vietpanel-debt-history";
 import {
   GUIDE_SHEET_NAME,
@@ -82,7 +82,8 @@ describe("standard template", () => {
         for (const m of String(c.value ?? "").matchAll(/\{\{([^{}]*)\}\}/g)) used.add(m[1]);
       }));
     }
-    expect([...used].sort()).toEqual(PLACEHOLDERS.map((p) => p.key).sort());
+    // The A6 placeholders (period number, cumulative values) are for customer templates only.
+    expect([...used].sort()).toEqual(PLACEHOLDERS.filter((p) => p.group !== CUSTOMER_GROUP).map((p) => p.key).sort());
   });
 
   it("generates HSTT T09/2026 Việt Panel to the đồng: 800.796.900 after tax", async () => {

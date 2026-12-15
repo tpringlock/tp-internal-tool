@@ -8,7 +8,10 @@ import {
   Building2,
   FileCode,
   FolderKanban,
+  FolderLock,
   GraduationCap,
+  Link2,
+  MessageSquareText,
   Receipt,
   ShieldCheck,
   Users,
@@ -18,7 +21,17 @@ import { AsideHeading, WorkspaceAside } from "@/components/workspace-aside";
 import { SidebarNav, type SidebarNavSection } from "@/components/sidebar-nav";
 
 type Key =
-  "clients" | "projects" | "misa" | "courses" | "users" | "activity" | "docs" | "company";
+  | "clients"
+  | "projects"
+  | "misa"
+  | "courses"
+  | "users"
+  | "documentAccess"
+  | "shares"
+  | "feedback"
+  | "activity"
+  | "docs"
+  | "company";
 
 const SECTIONS: {
   title: "sectionData" | "sectionTraining" | "sectionSystem";
@@ -28,7 +41,8 @@ const SECTIONS: {
     title: "sectionData",
     items: [
       {
-        href: "/admin/clients",
+        // The shared partner catalogue (0050) lives outside the admin layout.
+        href: "/partners",
         key: "clients",
         adminOnly: false,
         Icon: Briefcase,
@@ -57,6 +71,12 @@ const SECTIONS: {
     title: "sectionSystem",
     items: [
       { href: "/admin/users", key: "users", adminOnly: true, Icon: Users },
+      // Who may upload into the Hành chính zone (C2, 0052).
+      { href: "/admin/document-access", key: "documentAccess", adminOnly: true, Icon: FolderLock },
+      // Every public share link: one file, partner folder, bundle (C4 + C6, 0053).
+      { href: "/admin/shares", key: "shares", adminOnly: true, Icon: Link2 },
+      // Feedback / bug report tickets (F1, 0054); meta = tickets still "Mới".
+      { href: "/admin/feedback", key: "feedback", adminOnly: true, Icon: MessageSquareText },
       { href: "/admin/company", key: "company", adminOnly: true, Icon: Building2 },
       {
         href: "/admin/activity",
@@ -74,7 +94,7 @@ const SECTIONS: {
  * sections are hidden from managers here; the pages and actions enforce it
  * server-side (requireAdmin).
  */
-export function AdminNav({ role }: { role: UserRole }) {
+export function AdminNav({ role, newFeedback = null }: { role: UserRole; newFeedback?: number | null }) {
   const pathname = usePathname();
   const t = useTranslations("AdminNav");
   const tn = useTranslations("Nav");
@@ -89,6 +109,7 @@ export function AdminNav({ role }: { role: UserRole }) {
         label: t(key),
         icon: <Icon aria-hidden />,
         active: pathname === href || pathname.startsWith(href + "/"),
+        meta: key === "feedback" && newFeedback ? t("feedbackNew", { count: newFeedback }) : undefined,
       })),
   })).filter((section) => section.items.length > 0);
 

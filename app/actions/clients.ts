@@ -54,54 +54,10 @@ export async function addClient(
     entityId: data.id,
     metadata: { code: parsed.data.code },
   });
-  revalidatePath("/admin/clients");
+  revalidatePath("/partners", "layout");
   // Refresh the Documents workspace (client sidebar + counts live in its layout).
   revalidatePath("/documents", "layout");
   return { success: t("clientCreated", { name: parsed.data.name }) };
-}
-
-export async function editClient(
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  await requireContentManager();
-
-  const id = String(formData.get("id"));
-  const parsed = clientSchema.safeParse({
-    name: formData.get("name"),
-    code: formData.get("code"),
-    tax_code: formData.get("tax_code"),
-    address: formData.get("address"),
-  });
-  if (!parsed.success) {
-    const tv = await getTranslations("Validation");
-    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
-  }
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("clients")
-    .update(parsed.data)
-    .eq("id", id);
-
-  const t = await getTranslations("Admin");
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) {
-      return { fieldErrors: { code: [t("codeInUse")] } };
-    }
-    return { error: await userError(error) };
-  }
-
-  await logActivity(supabase, {
-    action: "client.updated",
-    entityType: "client",
-    entityId: id,
-  });
-  revalidatePath("/admin/clients");
-  revalidatePath(`/admin/clients/${id}`);
-  // Refresh the Documents workspace (client sidebar + counts live in its layout).
-  revalidatePath("/documents", "layout");
-  return { success: t("clientUpdated") };
 }
 
 /**
@@ -144,7 +100,7 @@ export async function deleteClient(
     entityId: id,
     metadata: { name },
   });
-  revalidatePath("/admin/clients");
+  revalidatePath("/partners", "layout");
   revalidatePath("/documents", "layout");
 
   // Redirect server-side: the manage page we're on belongs to the deleted

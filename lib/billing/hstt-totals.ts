@@ -161,3 +161,74 @@ export function openingDebtFor(input: {
   if (!chain.ok) return chain;
   return { ok: true, value: replayDebt(chain.base, chain.periods) };
 }
+
+// ───────────── Cumulative figures (A6: customer templates) ─────────────
+
+/** "2026-12" -> "2027-01". */
+export function nextMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/** Value of one confirmed billing month (HSTT totals). */
+export interface ConfirmedPeriodValue {
+  month: string;
+  beforeTax: number;
+  afterTax: number;
+}
+
+export interface Cumulative {
+  /** Number of this payment period: hand-made invoices + confirmed months before + 1. */
+  periodNo: number;
+  /** Value up to the end of the previous period. */
+  previous: { beforeTax: number; afterTax: number };
+}
+
+export type CumulativeResult =
+  | { ok: true; value: Cumulative }
+  /** missingMonth = the first month before `month` without a confirmed calculation; null = a hand-made month. */
+  | { ok: false; missingMonth: string | null };
+
+/**
+ * Period number and value up to the end of the previous period, for the
+ * "lũy kế" columns of customer templates (Thacons):
+ * - months up to `handMadeUntil` (opening_debt_month) were invoiced by hand:
+ *   one period per invoice of billing_debt_history, their value before tax
+ *   taken back from the after-tax amount (÷ (1 + VAT), rounded per invoice);
+ * - every later month before `month` must be confirmed (like the debt chain);
+ *   without `handMadeUntil` the chain starts at the first confirmed month.
+ * The after-tax value is the HSTT's (after its deductions, if any).
+ */
+export function cumulativeFor(input: {
+  month: string;
+  handMadeUntil: string | null;
+  handInvoices: readonly number[];
+  confirmed: readonly ConfirmedPeriodValue[];
+  vatPercent: number;
+}): CumulativeResult {
+  const { month, handMadeUntil } = input;
+  if (handMadeUntil && month <= handMadeUntil) return { ok: false, missingMonth: null };
+  const byMonth = new Map<string, ConfirmedPeriodValue>();
+  for (const p of input.confirmed) {
+    if (p.month < month && (!handMadeUntil || p.month > handMadeUntil) && !byMonth.has(p.month)) byMonth.set(p.month, p);
+  }
+  const first = handMadeUntil ? nextMonth(handMadeUntil) : [...byMonth.keys()].sort()[0];
+  let beforeTax = 0;
+  let afterTax = 0;
+  let periods = 0;
+  for (const amount of input.handInvoices) {
+    afterTax += amount;
+    beforeTax += excelRound((amount * 100) / (100 + input.vatPercent));
+    periods++;
+  }
+  if (first) {
+    for (let m = first; m < month; m = nextMonth(m)) {
+      const p = byMonth.get(m);
+      if (!p) return { ok: false, missingMonth: m };
+      beforeTax += p.beforeTax;
+      afterTax += p.afterTax;
+      periods++;
+    }
+  }
+  return { ok: true, value: { periodNo: periods + 1, previous: { beforeTax, afterTax } } };
+}

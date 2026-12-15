@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { AlertTriangle, Calculator, Trash2 } from "lucide-react";
+import { AlertTriangle, Calculator, Download, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireBillingViewer } from "@/lib/auth/dal";
 import { canEditBilling } from "@/lib/auth/roles";
@@ -10,10 +10,12 @@ import { parseCodeList } from "@/lib/billing/contract-config";
 import { contractLabel, getProfileNames } from "@/lib/billing/queries";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModuleEyebrow, pageTitleClass } from "@/components/page-title";
+import { DownloadLink } from "@/components/ui/download-link";
 import { ContractForm } from "../contract-form";
 import { ContractPresetForm } from "../contract-preset-form";
 import { PriceLinesEditor } from "../price-lines-editor";
 import { loadActiveCatalog } from "@/lib/billing/month-files-server";
+import { loadSiteOptions } from "@/lib/partners/partners-server";
 import { normalizeCode } from "@/lib/billing/text";
 import { RangesTable } from "../../excluded-ranges/ranges";
 import { RangeForm } from "../../excluded-ranges/range-form";
@@ -52,6 +54,7 @@ export default async function BillingContractPage({
     { data: presets },
     { data: presetLink },
     { count: confirmedCount },
+    sites,
   ] = await Promise.all([
     supabase
       .from("billing_price_lines")
@@ -79,7 +82,9 @@ export default async function BillingContractPage({
       .select("id", { count: "exact", head: true })
       .eq("contract_id", id)
       .eq("status", "confirmed"),
+    loadSiteOptions(supabase),
   ]);
+  const site = sites.find((s) => s.id === contract.project_id);
   const names = await getProfileNames(supabase, (calcs ?? []).map((c) => c.created_by));
 
   return (
@@ -91,8 +96,25 @@ export default async function BillingContractPage({
           <p className="mt-1.5 text-sm text-slate-500">
             {contract.project_name} · {t("khoLabel", { kho: contract.misa_kho })}
           </p>
+          {site && (
+            <p className="mt-1 text-sm text-slate-500">
+              {t("siteLabel")}{" "}
+              <Link href={`/partners/${site.clientId}`} className="font-medium text-primary hover:underline">
+                {site.name} ({site.code})
+              </Link>
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
+          {!contract.is_demo && (
+            <DownloadLink
+              href={`/api/billing/contracts/export?id=${contract.id}`}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:border-primary hover:text-primary"
+            >
+              <Download className="h-4 w-4" aria-hidden />
+              {t("contractExportOne")}
+            </DownloadLink>
+          )}
           {canEdit && (
           <Link
             href={`/billing?contract=${contract.id}`}
@@ -183,7 +205,12 @@ export default async function BillingContractPage({
             <CardTitle>{t("contractInfo")}</CardTitle>
           </CardHeader>
           <CardBody>
-            <ContractForm contract={contract} readOnly={!canEdit} hasConfirmed={(confirmedCount ?? 0) > 0} />
+            <ContractForm
+              contract={contract}
+              readOnly={!canEdit}
+              hasConfirmed={(confirmedCount ?? 0) > 0}
+              sites={sites}
+            />
           </CardBody>
           {presets && presets.length > 0 && (
             <CardBody className="border-t border-slate-100">
