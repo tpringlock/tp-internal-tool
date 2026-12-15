@@ -7,7 +7,9 @@ import { formatVnDate } from "@/lib/billing/dates";
 import { getContractsWithCounts, getShowDemo } from "@/lib/billing/queries";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { ModuleEyebrow, pageTitleClass } from "@/components/page-title";
+import { Download, Upload } from "lucide-react";
 import { DialogButton } from "@/components/dialog-button";
+import { DownloadLink } from "@/components/ui/download-link";
 import { ContractForm } from "./contract-form";
 
 export default async function BillingContractsPage() {
@@ -26,11 +28,29 @@ export default async function BillingContractsPage() {
           <h1 className={pageTitleClass}>{t("contractsTitle")}</h1>
           <p className="mt-1.5 text-sm text-slate-500">{t("contractsSubtitle")}</p>
         </div>
-        {canEdit && (
-          <DialogButton label={t("addContract")}>
-            <ContractForm />
-          </DialogButton>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <DownloadLink
+            href="/api/billing/contracts/export"
+            className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:border-primary hover:text-primary"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            {t("contractsExport")}
+          </DownloadLink>
+          {canEdit && (
+            <Link
+              href="/billing/contracts/import"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:border-primary hover:text-primary"
+            >
+              <Upload className="h-4 w-4" aria-hidden />
+              {t("contractsImport")}
+            </Link>
+          )}
+          {canEdit && (
+            <DialogButton label={t("addContract")}>
+              <ContractForm />
+            </DialogButton>
+          )}
+        </div>
       </div>
 
       <Card>

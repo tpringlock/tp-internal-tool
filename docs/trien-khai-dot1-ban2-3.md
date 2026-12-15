@@ -1,4 +1,4 @@
-# Đưa đợt 1 bản 2 + bản 3 lên production (migration 0050–0054)
+# Đưa đợt 1 bản 2 + bản 3 lên production (migration 0050–0054, kèm 0058)
 
 > ⚠ Mọi lệnh `--linked` / `--remote` dưới đây chạy trên **PRODUCTION** (`surnokungqebqzzlyrsz`).
 > Backup để ở `~/tp-backups/` (Mac) hoặc `C:\Users\Admin\tp-backups\` (Windows), **không** để trong repo.
@@ -15,8 +15,9 @@ Nhánh `dev` hiện có các PR #15–#22 chưa vào `main`:
 | `0052_document_folders.sql` | C2 + C3: ba khu + folder lồng nhau; mỗi dự án có 1 folder gốc, mọi tài liệu gắn vào folder gốc | Có: tạo folder gốc, điền `documents.folder_id` |
 | `0053_share_short_links_bundles.sql` | C4 + C6: mã link ngắn cho link đang có, bảng chia sẻ nhiều file | Có: điền `short_code` cho link share cũ (link `/share/...` cũ vẫn mở được) |
 | `0054_feedback_tickets.sql` | F1: ticket góp ý, bình luận, ảnh, bucket `feedback` | Không |
+| `0058_billing_contract_import.sql` | Nhập hợp đồng bằng Excel (PR #28, duyệt 15/12/2026): chỉ thêm hàm `billing_import_contracts`, cần 0050 | Không |
 
-Cả 5 file đã chạy trên DB dev bằng `npm run dev-db:migrate` (lần lượt theo từng PR) và kiểm tra lại sau khi chạy (10/12/2026: `check-partners-migration.sql`, `check-document-folders.sql`, chỉ đọc, đều sạch).
+0050–0054 đã chạy trên DB dev bằng `npm run dev-db:migrate` (lần lượt theo từng PR) và kiểm tra lại sau khi chạy (10/12/2026: `check-partners-migration.sql`, `check-document-folders.sql`, chỉ đọc, đều sạch).
 
 **Code cũ trên `main` chạy tiếp được sau khi apply**, trừ một chỗ: trang `/billing/customers` cũ không lưu được Bên A nữa (0050 khóa ghi `billing_customers`). Vì vậy apply xong thì deploy code mới ngay, trong cùng buổi, ngoài giờ làm việc.
 
@@ -29,13 +30,15 @@ Cả 5 file đã chạy trên DB dev bằng `npm run dev-db:migrate` (lần lư�
 | 1 | Chọn giờ vắng | Báo team không sửa Bên A / đối tác / tài liệu trong khoảng 30 phút | – |
 | 2 | Backup trước | Chạy từng lệnh ở mục "Backup" bên dưới, đuôi tên file `-truoc0050` | Mỗi file JSON có dữ liệu |
 | 3 | Kiểm tra mốc trước | `npx supabase db query --linked --read-only -f supabase/revert/check-real-contracts.sql` | Đúng mốc trong `CLAUDE.md`: `real_contracts` = 2, `contracts_md5` = `9267f905…`, `items_md5` = `847f33c3…`, `excluded_md5` = `9b5309eb…` (`real_calculations` có thể đã tăng) |
-| 4 | Lấy code | `git switch main && git pull`, rồi `git merge origin/dev` (hoặc merge PR `dev` → `main` trên GitHub nhưng **chưa** để Vercel deploy: xem bước 7) | `supabase/migrations/` có 0050–0054 |
-| 5 | Dry-run | `npx supabase db push --remote --dry-run` | Chỉ liệt kê đúng 5 file 0050–0054, dòng `Target:` là `surnokungqebqzzlyrsz` |
-| 6 | Apply | `npx supabase db push --remote` | Báo đã apply 5 file |
+| 4 | Lấy code | `git switch main && git pull`, rồi `git merge origin/dev` (hoặc merge PR `dev` → `main` trên GitHub nhưng **chưa** để Vercel deploy: xem bước 7) | `supabase/migrations/` có 0050–0054 và 0058 (0057 nằm ở `supabase/drafts/` cho tới khi được duyệt) |
+| 5 | Dry-run | `npx supabase db push --remote --dry-run` | Chỉ liệt kê đúng 6 file 0050–0054 + 0058, dòng `Target:` là `surnokungqebqzzlyrsz` |
+| 6 | Apply | `npx supabase db push --remote` | Báo đã apply 6 file |
 | 7 | Deploy code | `git push origin main` (Vercel tự build Production) | Vercel báo Ready |
 | 8 | Kiểm tra sau | Mục "Kiểm tra sau khi apply" | Mọi dòng đạt |
 | 9 | Báo team | Hướng dẫn ngắn: Đối tác, ba khu tài liệu, link share mới, nút Góp ý | – |
 | 10 | Điền thông tin công ty | `/admin/company`: email, website, Zalo (hiện ở trang share công khai) | Trang `/s/<mã>` hiện đủ liên hệ |
+
+**Số 0055–0057 để trống:** sau khi 0058 đã apply, lúc đưa 0055 / 0056 / 0057 lên thì `db push` báo có file "nằm trước migration cuối cùng trên DB" và dừng. Khi đó dry-run lại với `--include-all` (`npx supabase db push --remote --dry-run --include-all`), kiểm tra chỉ có đúng các file mới, rồi apply với cùng cờ.
 
 Bước 4 và 7: nếu merge PR `dev` → `main` trên GitHub thì Vercel deploy ngay. Khi đó làm bước 5–6 **trước** khi bấm merge.
 

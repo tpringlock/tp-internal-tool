@@ -57,7 +57,7 @@ const PAGE = 1000;
  * limit would silently cut longer results). `page` builds the query for one
  * range; it must have a stable order.
  */
-async function fetchAll<T>(
+export async function fetchAll<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const out: T[] = [];

@@ -14,6 +14,7 @@ import type {
   PriceLinePayload,
 } from "@/lib/billing/price-import";
 import type { TemplateReport } from "@/lib/billing/hstt-template";
+import type { ContractImportCounts, PayloadContract } from "@/lib/billing/contract-import";
 
 /**
  * billing_viewer ("Chỉ xem", 0033): read-only access to /billing; elsewhere
@@ -1529,6 +1530,15 @@ export interface Database {
       billing_import_price_lines: {
         Args: { p_import: PriceImportPayload };
         Returns: PriceImportCounts & { import_id: string };
+      };
+      /** 0058 (draft): whole contracts from the Excel import, in one transaction. */
+      billing_import_contracts: {
+        Args: { p_import: { contracts: PayloadContract[]; prices: PriceImportPayload | null } };
+        Returns: Omit<ContractImportCounts, "contracts_updated"> & {
+          contracts_updated: number;
+          vehicles_deactivated: number;
+          prices: (PriceImportCounts & { import_id: string }) | null;
+        };
       };
       billing_add_month_file: {
         Args: {
