@@ -160,9 +160,9 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 - [x] **(anh)** Duyệt SQL 0050, 0051 → chạy trên DB dev.
 - [ ] **(anh)** Test trên dev-internal.
-- [ ] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt. Các bước: `docs/trien-khai-dot1-ban2-3.md` (bản 2 và bản 3 lên cùng một lần).
+- [x] Trước và sau khi **(anh)** apply production: backup, `check-real-contracts.sql`, `billing-verify-recalc` 0 khác biệt. Các bước: `docs/trien-khai-dot1-ban2-3.md` (bản 2 và bản 3 lên cùng một lần, 15/12/2026).
 - [x] tsc, lint, test, build. PR → `dev` (#16–#19).
-- [ ] PR `dev` → `main`.
+- [x] `dev` → `main` (15/12/2026, commit `fbe51d4`).
 
 ---
 
@@ -223,9 +223,9 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 - [x] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev (`check-document-folders.sql` sạch, 10/12/2026).
 - [ ] **(anh)** Test trên dev-internal.
-- [ ] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md`. Kiểm tra trang thật (chỉ đọc).
+- [x] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md` (15/12/2026, cùng 0058). Kiểm tra DB sau khi apply: sạch. Còn **(anh)** xem trang thật khi đăng nhập.
 - [x] tsc, lint, test, build. PR → `dev` (#20–#22).
-- [ ] PR `dev` → `main`.
+- [x] `dev` → `main` (15/12/2026, commit `fbe51d4`).
 
 ---
 

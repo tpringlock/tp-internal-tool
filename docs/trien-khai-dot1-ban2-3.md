@@ -1,5 +1,7 @@
 # Đưa đợt 1 bản 2 + bản 3 lên production (migration 0050–0054, kèm 0058)
 
+> **Đã làm 15/12/2026.** Dry-run đúng 6 file, apply xong, `main` = `fbe51d4` đã deploy. Kiểm tra DB sau khi apply đều đạt (xem `CLAUDE.md`, mục Trạng thái 15/12/2026). Giữ file này làm mẫu cho lần sau.
+
 > ⚠ Mọi lệnh `--linked` / `--remote` dưới đây chạy trên **PRODUCTION** (`surnokungqebqzzlyrsz`).
 > Backup để ở `~/tp-backups/` (Mac) hoặc `C:\Users\Admin\tp-backups\` (Windows), **không** để trong repo.
 > `npx supabase db push --remote` do anh tự chạy. Em chỉ chạy các lệnh đọc (`--read-only`) khi anh bảo.
