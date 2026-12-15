@@ -223,7 +223,7 @@ Ký hiệu: **(anh)** = việc anh làm, cần tài khoản hoặc quyết đị
 
 - [x] **(anh)** Duyệt SQL 0052–0054 → chạy trên DB dev (`check-document-folders.sql` sạch, 10/12/2026).
 - [ ] **(anh)** Test trên dev-internal.
-- [x] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md` (15/12/2026, cùng 0058). Kiểm tra DB sau khi apply: sạch. Còn **(anh)** xem trang thật khi đăng nhập.
+- [x] **(anh)** Apply production theo `docs/trien-khai-dot1-ban2-3.md` (15/12/2026, cùng 0058). Kiểm tra DB sau khi apply: sạch. Anh đã xem trang thật khi đăng nhập: ổn (15/12/2026).
 - [x] tsc, lint, test, build. PR → `dev` (#20–#22).
 - [x] `dev` → `main` (15/12/2026, commit `fbe51d4`).
 
