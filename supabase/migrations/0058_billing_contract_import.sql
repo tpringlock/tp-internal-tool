@@ -1,4 +1,4 @@
--- 0058_billing_contract_import.sql  (DRAFT, waiting for approval: not in migrations/)
+-- 0058_billing_contract_import.sql  (approved 15/12/2026; needs 0050)
 --
 -- Excel import of whole contracts (contract header, HSTT fields, transport
 -- prices, advances, debt kept by hand, and optionally the price rows) in ONE
