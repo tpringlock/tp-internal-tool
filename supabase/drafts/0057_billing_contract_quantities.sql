@@ -19,9 +19,22 @@
 --    based on (Thacons: 30), for {{hd.gia_tri}} = Σ qty × days × unit price.
 --    null = the template does not print a contract value.
 --
--- Only additions: one new table, one nullable column. No existing row changes.
+-- 3. billing_hand_periods: periods billed by hand before the web (month <=
+--    billing_contract_hstt.opening_debt_month). The lot tables (A6 P3) rebuild
+--    them from the MISA month files by the formula; a row here holds what the
+--    hand-made invoice did differently, so "lũy kế đến hết kỳ trước" per lot
+--    adds up to the invoices (docs/billing-rules.md section 7c), e.g. Thacons
+--    invoice 329: opening stock billed 29 days, i.e. 26/09/2026 not billed:
+--      - excluded_ranges: days not billed, same shape as
+--        billing_rent_calculations.excluded_ranges ([{from, to, reason}]);
+--      - transport: trips of the period ([{name, trips, unit_price}]), for the
+--        "số chuyến kỳ trước" columns (hand-made periods have no period input).
+--    No row = the formula, no trip.
+--
+-- Only additions: two new tables, one nullable column. No existing row changes.
 -- RLS as the other HSTT tables (0038, 0047): read billing viewer, write billing user.
 -- Rollback (to become supabase/revert/0057_billing_contract_quantities.revert.sql):
+--   drop table if exists public.billing_hand_periods;
 --   drop table if exists public.billing_contract_quantities;
 --   alter table public.billing_contract_hstt drop column if exists contract_rent_days;
 
@@ -71,3 +84,40 @@ create policy billing_contract_quantities_delete on public.billing_contract_quan
 alter table public.billing_contract_hstt
   add column if not exists contract_rent_days integer
     check (contract_rent_days is null or contract_rent_days between 1 and 3650);
+
+create table if not exists public.billing_hand_periods (
+  id              uuid primary key default gen_random_uuid(),
+  contract_id     uuid not null references public.billing_contracts (id) on delete restrict,
+  period_month    text not null check (period_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  excluded_ranges jsonb not null default '[]'::jsonb check (jsonb_typeof(excluded_ranges) = 'array'),
+  transport       jsonb not null default '[]'::jsonb check (jsonb_typeof(transport) = 'array'),
+  note            text not null default '' check (char_length(note) <= 500),
+  updated_by      uuid references public.profiles (id),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  unique (contract_id, period_month)
+);
+
+drop trigger if exists billing_hand_periods_set_updated_at on public.billing_hand_periods;
+create trigger billing_hand_periods_set_updated_at
+  before update on public.billing_hand_periods
+  for each row execute function public.set_updated_at();
+
+alter table public.billing_hand_periods enable row level security;
+
+drop policy if exists billing_hand_periods_select on public.billing_hand_periods;
+create policy billing_hand_periods_select on public.billing_hand_periods
+  for select to authenticated using ((select private.is_billing_viewer()));
+
+drop policy if exists billing_hand_periods_insert on public.billing_hand_periods;
+create policy billing_hand_periods_insert on public.billing_hand_periods
+  for insert to authenticated with check ((select private.is_billing_user()));
+
+drop policy if exists billing_hand_periods_update on public.billing_hand_periods;
+create policy billing_hand_periods_update on public.billing_hand_periods
+  for update to authenticated
+  using ((select private.is_billing_user())) with check ((select private.is_billing_user()));
+
+drop policy if exists billing_hand_periods_delete on public.billing_hand_periods;
+create policy billing_hand_periods_delete on public.billing_hand_periods
+  for delete to authenticated using ((select private.is_billing_user()));
