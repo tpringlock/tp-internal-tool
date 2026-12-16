@@ -120,6 +120,20 @@ theo 3 cột: `truoc` (lũy kế đến hết kỳ trước), `ky_nay`, `luy_ke`
 | `lo:van-chuyen` | `{{vc.*}}` + `{{vc.chuyen_truoc}}`, `{{vc.tien_truoc}}`, `{{vc.tien_luy_ke}}` |
 | `total:truoc-thue`, `total:vat`, `total:sau-thue` | Mỗi ô tổng là SUBTOTAL của cột đó, nên 4 cột tiền (hợp đồng, kỳ trước, kỳ này, lũy kế) đều tự có tổng |
 
+**Đã chốt (16/12/2026, "làm đúng như file làm tay"):**
+- Lô = một phiếu giao. Số ngày lũy kế cộng dồn (27 + 30 = 57), số lượng lũy kế = số còn ở công trình.
+- Hàng trả trừ vào **lô cũ nhất trước**. Mỗi lần trả là một dòng riêng dưới lô bị trừ ("- Trả 16/11 (TL-03)"), để mọi dòng vẫn là số lượng × số ngày × đơn giá. File làm tay đợt 1–2 chưa có hàng trả, nên đây là đề xuất, chờ kế toán xem lại khi có phiếu trả đầu tiên.
+- Kỳ làm tay: cách **(a)**, tính lại từ file MISA theo công thức. Kỳ làm tay nào lệch hóa đơn vì linh hoạt cho khách (Thacons HĐ 329: tồn đầu kỳ tính 29 ngày) thì ghi điều chỉnh ở `billing_hand_periods` (nháp 0057). Các trường hợp lệch: `docs/billing-rules.md` mục 7c.
+- Không cần lưu `result.lots`. Lô được dựng lại từ `result.items` của các kỳ trước (kỳ đã xác nhận, cộng kỳ làm tay tính lại), vì việc chia lô chỉ phân bổ các dòng engine. Kiểm bằng test: kỳ 02 Thacons ra đúng các dòng lô của file làm tay.
+- **Đã code (16/12/2026, 0057 đã duyệt):**
+  - `lib/billing/lots.ts` (`splitPeriod`, `lotTable`, `lotLabel`, `returnLabel`) và `lib/billing/bill-gaps.ts`, có test.
+  - Sheet `sheet:theo-lo`, dùng được nhiều sheet trong một mẫu. Mỗi bảng có dòng `lo:mat-hang`, `lo:dong`, `lo:van-chuyen`, còn 3 dòng tổng có thể có hoặc không. Điền bằng `fillTheoLo` trong `hstt-export.ts`, test `hstt-lots-export.test.ts` ra đúng các số tổng của Thacons kỳ 02.
+  - `lib/billing/lots-server.ts`: `loadHandPeriods` tính lại các kỳ làm tay từ MISA rồi so với hóa đơn; `loadLots` lấy kỳ làm tay, các kỳ đã xác nhận, kỳ này và số lượng hợp đồng.
+  - Route tải HSTT chỉ nạp các lô khi mẫu có bảng theo lô (bắt `HsttLotsMissingError`).
+  - Tab HSTT của hợp đồng: khối "Số lượng theo hợp đồng" (`contract-quantities-editor.tsx`, action `saveContractQuantities`) và khối "Kỳ làm tay so với công thức" (`hand-periods-card.tsx`; chỉ đọc file MISA khi bấm, `?ky_lam_tay=1`; sửa bằng `saveHandPeriod`).
+- Vận chuyển trong bảng theo lô: số chuyến kỳ trước = "lũy kế" nhập ở dữ liệu kỳ trừ số chuyến kỳ này.
+- Giảm trừ sau thuế không in trong bảng theo lô.
+
 **Cách chia lô** (`lib/billing/lots.ts`, thuần, có test):
 1. Lấy các dòng engine của kỳ (`RentItemResult.lines`). Mỗi dòng phát sinh + là một lô mới, số ngày và tiền lấy đúng của dòng đó.
 2. Dòng phát sinh − (hàng trả) trừ vào lô theo quy tắc anh chốt (câu hỏi 1). Tiền âm của dòng trả cũng gán vào lô bị trừ.

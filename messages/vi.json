@@ -692,7 +692,9 @@
     "feedbackTitle": "Tiêu đề từ 1 đến 200 ký tự",
     "feedbackText": "Tối đa 5.000 ký tự",
     "feedbackModule": "Chọn module",
-    "feedbackComment": "Nhập nội dung bình luận"
+    "feedbackComment": "Nhập nội dung bình luận",
+    "qtyInvalid": "Số lượng không hợp lệ",
+    "daysInvalid": "Số ngày không hợp lệ (1–3650)"
   },
   "Academy": {
     "title": "TP Academy",
@@ -1751,7 +1753,56 @@
     "rangeHsttNote": "Bản tính theo khoảng ngày: HSTT gồm Giấy đề nghị thanh toán, Giá trị và Khối lượng, không có biên bản công nợ, không vận chuyển và giảm trừ. File ghi rõ “Bản theo khoảng ngày, không thay cho HSTT kỳ”; bản này không xác nhận được và không vào công nợ.",
     "downloadHsttRange": "Tải HSTT (3 biểu)",
     "customerHint": "Chọn trong danh mục đối tác (gõ mã, tên hoặc mã số thuế để tìm).",
-    "noCustomerMatch": "Không có đối tác nào khớp."
+    "noCustomerMatch": "Không có đối tác nào khớp.",
+    "lots": {
+      "quantitiesTitle": "Số lượng theo hợp đồng",
+      "quantitiesSubtitle": "Số lượng từng mã vật tư ghi trong hợp đồng và phụ lục. Dùng cho cột “Theo hợp đồng” của bảng theo lô (mẫu Thacons). Lưu ở đây không đổi hợp đồng hay bảng giá.",
+      "rentDays": "Số ngày tính giá trị hợp đồng",
+      "rentDaysHint": "Giá trị hợp đồng = số lượng × số ngày × đơn giá. Để trống nếu mẫu không in.",
+      "maVt": "Mã VT",
+      "pickCode": "Chọn mã",
+      "source": "Theo",
+      "sourceContract": "Hợp đồng",
+      "sourceAppendix": "Phụ lục",
+      "docNo": "Số HĐ / PL",
+      "docDate": "Ngày",
+      "qty": "Số lượng",
+      "note": "Ghi chú",
+      "addQuantity": "Thêm dòng",
+      "noQuantities": "Chưa có số lượng theo hợp đồng.",
+      "quantitiesSaved": "Đã lưu số lượng theo hợp đồng.",
+      "errHsttFirst": "Lưu thông tin HSTT của hợp đồng (Bên A, số ngày ký…) trước.",
+      "handTitle": "Kỳ làm tay so với công thức",
+      "handSubtitle": "Các kỳ làm tay trước khi dùng web, tính lại từ file MISA theo công thức và so với hóa đơn trong lịch sử công nợ. Kỳ nào hóa đơn linh hoạt cho khách thì ghi điều chỉnh để bảng theo lô khớp hóa đơn.",
+      "handRun": "Đối chiếu các kỳ làm tay",
+      "handRunHint": "Cần tải các file MISA của những tháng đó nên mất vài giây.",
+      "handNone": "Hợp đồng chưa có kỳ làm tay (chưa nhập tháng làm tay cuối và hóa đơn ở lịch sử công nợ).",
+      "handError": "Không đối chiếu được: {error}",
+      "handPeriod": "Kỳ {month} ({from} → {to})",
+      "handInvoice": "Hóa đơn {no}: {amount}đ",
+      "handFormula": "Công thức: {amount}đ",
+      "handMatch": "Khớp hóa đơn.",
+      "handGap": "Hóa đơn {direction} công thức {amount}đ (trước thuế {before}đ).",
+      "handLower": "thấp hơn",
+      "handHigher": "cao hơn",
+      "case": {
+        "opening-days": "Tồn đầu kỳ tính {more, select, true {nhiều} other {ít}} hơn {days} ngày ({perDay}đ/ngày). Sửa bằng khoảng ngày không tính tiền.",
+        "voucher-days": "Phiếu {ref} ngày {date} tính {more, select, true {nhiều} other {ít}} hơn {days} ngày. Sửa bằng sửa tay ngày phiếu.",
+        "period-days": "Cả kỳ tính {more, select, true {nhiều} other {ít}} hơn {days} ngày. Sửa bằng khoảng ngày không tính tiền.",
+        "transport-trips": "Hóa đơn {more, select, true {có thêm} other {thiếu}} {trips} chuyến {name}. Nhập số chuyến của kỳ.",
+        "unknown": "Không khớp trường hợp nào: có thể là chiết khấu cho khách hoặc tính nhầm. Hỏi lại kế toán."
+      },
+      "suggest": "Thêm khoảng gợi ý ({from} → {to})",
+      "excluded": "Ngày không tính tiền",
+      "from": "Từ ngày",
+      "to": "Đến ngày",
+      "reason": "Lý do",
+      "addRange": "Thêm khoảng ngày",
+      "trips": "Số chuyến trong kỳ",
+      "handNote": "Ghi chú (ví dụ: bớt 1 ngày cho khách theo HĐ 329)",
+      "handSaved": "Đã lưu điều chỉnh kỳ làm tay.",
+      "errNotHandMade": "Tháng này không phải kỳ làm tay của hợp đồng."
+    }
   },
   "BillingPresets": {
     "title": "Mẫu kỳ",
@@ -2061,7 +2112,8 @@
     "reactivated": "Đã dùng lại mẫu \"{name}\".",
     "deleted": "Đã xóa mẫu \"{name}\".",
     "assigned": "Đã gán mẫu cho hợp đồng.",
-    "assignedStandard": "Hợp đồng dùng Mẫu chuẩn TP."
+    "assignedStandard": "Hợp đồng dùng Mẫu chuẩn TP.",
+    "errLotsMissing": "Mẫu HSTT “{name}” có bảng theo lô nhưng chưa dựng được các lô: {reason}."
   },
   "Partners": {
     "title": "Đối tác",

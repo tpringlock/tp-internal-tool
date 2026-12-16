@@ -556,6 +556,52 @@ export const contractHsttSchema = z
   });
 
 /** Transport price list of a contract (JSON from the editor). */
+/** Contract + appendix quantities of a contract and the rent days of its value (0057, A6 P4). */
+export const contractQuantitiesSchema = z.object({
+  rent_days: z.number().int("daysInvalid").min(1, "daysInvalid").max(3650, "daysInvalid").nullable(),
+  items: z
+    .array(
+      z.object({
+        ma_vt: z.string().trim().min(1, "codeRequired").max(50, "textTooLong"),
+        source: z.enum(["contract", "appendix"]),
+        doc_no: hsttText(50),
+        doc_date: z
+          .union([isoDate, z.literal("")])
+          .nullish()
+          .transform((v) => (v ? v : null)),
+        qty: z
+          .number()
+          .finite("qtyInvalid")
+          .refine((v) => v !== 0 && Math.abs(v) < 1e12, "qtyInvalid"),
+        note: hsttText(300),
+      }),
+    )
+    .max(500),
+});
+
+/** What a period billed by hand did differently from the formula (0057, billing_hand_periods). */
+export const handPeriodSchema = z.object({
+  contract_id: z.string().uuid(),
+  period_month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "monthInvalid"),
+  note: hsttText(500),
+  excluded_ranges: z
+    .array(
+      z
+        .object({ from: isoDate, to: isoDate, reason: hsttText(200) })
+        .refine((r) => r.from <= r.to, { message: "rangeOrder", path: ["to"] }),
+    )
+    .max(20),
+  transport: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1, "nameRequired").max(200, "textTooLong"),
+        trips: z.number().int("qtyInvalid").min(0, "qtyInvalid").max(1000, "qtyInvalid"),
+        unit_price: z.number().int("moneyInvalid").min(0, "moneyInvalid").max(MAX_HSTT_AMOUNT, "moneyInvalid"),
+      }),
+    )
+    .max(50),
+});
+
 export const transportPricesSchema = z
   .array(
     z.object({

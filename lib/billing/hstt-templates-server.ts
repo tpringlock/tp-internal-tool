@@ -7,6 +7,7 @@ import type { Database } from "@/lib/db/types";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { HsttInput } from "./hstt-export";
 import { DEBT_FORMS, type DebtForm } from "./hstt-placeholders";
+import { lotTable } from "./lots";
 import sample from "./__fixtures__/hstt-t09-2026-vietpanel.json";
 
 /** Private bucket of the customer templates (0041). */
@@ -23,10 +24,20 @@ const STANDARD_TEMPLATE = join(process.cwd(), "docs", "hstt", "hstt-template.xls
  * 09/2026 of Việt Panel (800.796.900 after tax), the same snapshot the tests
  * use (scripts/hstt-snapshot.mts).
  */
-/** Sample data of the template preview; the cumulative figures (A6) are made up (period 03). */
+/**
+ * Sample data of the template preview; the cumulative figures (A6) are made
+ * up (period 03). Lot tables: this period only (every lot starts here), each
+ * item with its closing quantity as the contract quantity, 30 days.
+ */
+const SAMPLE = sample as unknown as HsttInput;
 export const HSTT_SAMPLE_INPUT: HsttInput = {
-  ...(sample as unknown as HsttInput),
+  ...SAMPLE,
   cumulative: { periodNo: 3, previous: { beforeTax: 1_480_000_000, afterTax: 1_598_400_000 } },
+  lots: {
+    table: lotTable([], { month: SAMPLE.month, from: SAMPLE.period.from, items: SAMPLE.items }),
+    contractQty: Object.fromEntries(SAMPLE.items.map((i) => [i.name, i.closingQty])),
+    contractRentDays: 30,
+  },
 };
 
 export const sha256Of = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
