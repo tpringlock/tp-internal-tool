@@ -46,7 +46,7 @@ Màn 1 (1 file), màn 2 (bộ file / folder), màn 3 (điện thoại 390px) c�
 - **Dải ảnh đầu trang:** ảnh công trình phủ lớp xanh đậm để chữ dễ đọc. Dòng "Tài liệu chia sẻ từ Ringlock TP", rồi:
   - share 1 file: slogan "Xây giá trị. Dựng niềm tin" làm tiêu đề lớn;
   - share bộ / folder: tên bộ (hoặc tên đối tác) làm tiêu đề, slogan ở dòng phụ.
-  - Ảnh: `public/share-hero/hero-1.jpg`, `hero-2.jpg`, `hero-3.jpg` (không đặt trong `public/share/` để khỏi trùng đường dẫn trang `/share/<token>`). Mỗi link luôn dùng cùng một ảnh (chọn theo mã link). Trước mắt là ảnh tạm màu xanh trơn; anh chép ảnh thật đè lên đúng tên file, không phải sửa code. Ảnh nên ngang, khoảng 1920×600, dưới 400 KB.
+  - Ảnh: `public/share-hero/hero-1.jpg` … `hero-4.jpg` (số ảnh = `HERO_COUNT` trong `lib/documents/share-code.ts`) (không đặt trong `public/share/` để khỏi trùng đường dẫn trang `/share/<token>`). Mỗi link luôn dùng cùng một ảnh (chọn theo mã link). Từ 16/12/2026 là 4 ảnh công trình thật, cắt về 1920×600 và đã bỏ EXIF. Thay ảnh thì chép đè đúng tên file; thêm hoặc bớt ảnh thì sửa `HERO_COUNT`. Ảnh nên ngang, khoảng 1920×600, dưới 400 KB.
 - **Khối tài liệu** (thẻ trắng đè lên mép dưới dải ảnh):
   - 1 file: biểu tượng loại file, tên, loại tài liệu, dung lượng, ngày, hạn link; nút Mở tab mới và Tải xuống; khung xem PDF/ảnh như hiện nay (Word, Excel, ZIP chỉ có nút tải).
   - Bộ file / folder: ô tìm kiếm, danh sách nhóm theo folder, mỗi file có nút Xem (PDF, ảnh) và Tải xuống. Trên điện thoại nút xuống dòng riêng, đủ to để bấm.
@@ -145,7 +145,7 @@ Server đọc bộ cho người không đăng nhập vẫn dùng service role (n
   - Ô chọn nhiều + hộp "Chia sẻ các file đã chọn" trong `document-table.tsx` / `folder-view.tsx` / `partner-workspace.tsx`.
   - Trang `/admin/shares`.
 - Actions `app/actions/share-bundles.ts` (`createShareBundle`, `revokeShareBundle`; guard `requireUser`, RLS/RPC quyết định quyền); link share 1 file và folder trả thêm link ngắn.
-- Ảnh tạm `public/share-hero/hero-1..3.jpg` (ảnh màu trơn), font `assets/fonts/BeVietnamPro-{Regular,Bold}.ttf` + `OFL.txt`.
+- Ảnh `public/share-hero/hero-1..4.jpg` (ảnh công trình thật, từ 16/12/2026), font `assets/fonts/BeVietnamPro-{Regular,Bold}.ttf` + `OFL.txt`.
 - Messages vi + en, nhãn nhật ký, `lib/db/types.ts`.
 
 ## 8. Câu hỏi đã chốt (09/12/2026: theo đề xuất)
