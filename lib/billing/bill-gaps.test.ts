@@ -52,6 +52,15 @@ describe("explainBillGap", () => {
     expect(gap.cases).toEqual([{ kind: "opening-days", days: 1, perDay: 357_060, edit: "excluded-range" }]);
   });
 
+  it("a hand-made period with no trip entered: one trip more on the invoice + one day less", () => {
+    const noTrips = TRANSPORT.map((t) => ({ ...t, trips: 0 }));
+    const gap = explainBillGap({ items: KY2, transport: noTrips, vatPercent: 8, invoiceAfterTax: 24_174_979 });
+    expect(gap.cases).toEqual([
+      { kind: "transport-trips", name: "Xe thùng 15 tấn", trips: -1, unitPrice: 5_500_000, edit: "transport-trips" },
+      { kind: "opening-days", days: 1, perDay: 357_060, edit: "excluded-range" },
+    ]);
+  });
+
   it("explains a voucher billed for fewer days", () => {
     const perDay = 650 * 195 + 400 * 185 + 2000 * 81;
     const formula = 22_741_300 - 2 * perDay;

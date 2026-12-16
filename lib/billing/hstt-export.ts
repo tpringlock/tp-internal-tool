@@ -52,6 +52,7 @@ import {
 } from "./hstt-template";
 import { addDays, daysInclusive } from "./dates";
 import { RANGE_NOTE, canCuText, dmy, hsttFileName, monthLabel } from "./hstt-text";
+import { lotLabel, returnLabel, type ItemLots } from "./lots";
 import type { IsoDate, RentItemResult, RentLine } from "./types";
 
 export { canCuText, hsttFileName } from "./hstt-text";
@@ -119,6 +120,11 @@ export interface HsttInput {
    */
   cumulative?: Cumulative | null;
   cumulativeMissingMonth?: string | null;
+  /**
+   * Lot tables (sheet:theo-lo, A6 P3). Null / missing: not loaded, the export
+   * refuses a template with a lot sheet (HsttLotsMissingError).
+   */
+  lots?: HsttLots | null;
   debt: {
     /** Advances (ĐCCN line 1), written as =a+b+... */
     advances: number[];
@@ -139,6 +145,23 @@ export interface HsttInput {
     invoiceDate?: IsoDate | null;
     payments?: LedgerPayment[];
   };
+}
+
+export interface HsttLots {
+  /** lotTable() of this period, one entry per engine item (same order). */
+  table: ItemLots[];
+  /** Σ contract + appendix quantity of each item, by item name (0057); missing = not entered. */
+  contractQty: Record<string, number>;
+  /** Rent days of the contract value (billing_contract_hstt.contract_rent_days). */
+  contractRentDays: number | null;
+}
+
+/** The template has a lot sheet but the lots of this period are not known. */
+export class HsttLotsMissingError extends Error {
+  constructor(readonly reason: string | null) {
+    super(`Mẫu HSTT có bảng theo lô nhưng ${reason ?? "chưa dựng được các lô của kỳ này"}.`);
+    this.name = "HsttLotsMissingError";
+  }
 }
 
 export interface HsttOptions {
@@ -515,6 +538,10 @@ function mappedCongValues(
   return v;
 }
 
+/** Trips billed before this period: the typed "lũy kế" minus this period's trips. */
+const tripsBefore = (t: HsttTransport) =>
+  t.cumulativeTrips === null ? 0 : Math.max(0, t.cumulativeTrips - (transportAmount(t) === null ? 0 : (t.trips ?? 0)));
+
 function mappedTransportValues(cols: RowCols, t: HsttTransport, idx: number, r: number): Values {
   const amount = transportAmount(t);
   const v: Values = {};
@@ -546,6 +573,15 @@ function mappedTransportValues(cols: RowCols, t: HsttTransport, idx: number, r: 
       }
       case "vc.ghi_chu":
         v[col] = t.note.trim() || (t.chargeMode === "end_of_term" ? "Tính cuối kỳ" : null);
+        break;
+      case "vc.chuyen_truoc":
+        v[col] = tripsBefore(t);
+        break;
+      case "vc.tien_truoc":
+        v[col] = tripsBefore(t) * t.unitPrice;
+        break;
+      case "vc.tien_luy_ke":
+        v[col] = tripsBefore(t) * t.unitPrice + (amount ?? 0);
         break;
       default:
         v[col] = null;
@@ -667,6 +703,162 @@ function fillKhoiLuong(ws: ExcelJS.Worksheet, input: HsttInput) {
   rebuildRegion(ws, marker(m, "section:thiet-bi", ws.name), marker(m, "row:van-chuyen", ws.name), plan);
   if (!mapped) itemMerges(ws, rows);
 }
+
+// ───────────── Bảng theo lô (sheet:theo-lo, A6 P3) ─────────────
+
+const LOT_MONEY = ["hd.gia_tri", "mh.tien_truoc", "mh.tien_ky_nay", "mh.tien_luy_ke"] as const;
+/** Lot-row key whose rows an item-row money column sums (same column = SUBTOTAL formula). */
+const LOT_OF: Record<string, string> = {
+  "mh.tien_truoc": "lo.tien_truoc",
+  "mh.tien_ky_nay": "lo.tien_ky_nay",
+  "mh.tien_luy_ke": "lo.tien_luy_ke",
+};
+const sumBy = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
+
+/**
+ * One lot table: per item a row (contract figures + sum of its lots), then a
+ * row per lot and per return taken from it; transport rows; optional totals
+ * (before tax, VAT, after tax) on every money column of the item row.
+ */
+function fillTheoLo(ws: ExcelJS.Worksheet, input: HsttInput, lots: HsttLots) {
+  const m = markers(ws);
+  const map = columnMap(ws);
+  const secI = marker(m, "section:thiet-bi", ws.name);
+  const tplItem = marker(m, "lo:mat-hang", ws.name);
+  const tplLot = marker(m, "lo:dong", ws.name);
+  const secII = marker(m, "section:van-chuyen", ws.name);
+  const tplTransport = marker(m, "lo:van-chuyen", ws.name);
+  const tplBefore = m.get("total:truoc-thue");
+  const tplVat = m.get("total:vat");
+  const tplAfter = m.get("total:sau-thue");
+  const cols = (r: number): RowCols => map.get(r) ?? new Map();
+  const itemCols = cols(tplItem);
+  const lotCols = cols(tplLot);
+
+  const plan: OutRow[] = [{ tpl: secI }];
+  let r = secI + 1;
+  let stt = 0;
+  const money: Record<string, number> = { "hd.gia_tri": 0, "mh.tien_truoc": 0, "mh.tien_ky_nay": 0, "mh.tien_luy_ke": 0 };
+
+  for (const item of lots.table) {
+    const qty = lots.contractQty[item.name];
+    if (!item.lots.length && qty === undefined) continue;
+    stt++;
+    r++;
+    const itemPlan: OutRow = { tpl: tplItem };
+    plan.push(itemPlan);
+    const first = r;
+    for (const lot of item.lots) {
+      const returned = sumBy(lot.returns, (x) => x.amount);
+      const base = lot.kyNay.amount - returned;
+      const values: Values = {};
+      for (const [key, col] of lotCols) {
+        const v: Record<string, ExcelJS.CellValue> = {
+          "lo.ten": lotLabel(lot),
+          "lo.sl_truoc": lot.truoc.qty || null,
+          "lo.ngay_truoc": lot.truoc.days || null,
+          "lo.sl_ky_nay": lot.kyNay.qty || null,
+          "lo.ngay_ky_nay": lot.kyNay.days || null,
+          "lo.sl_luy_ke": lot.luyKe.qty,
+          "lo.ngay_luy_ke": lot.luyKe.days,
+          "lo.tien_truoc": lot.truoc.amount || null,
+          "lo.tien_ky_nay": base || null,
+          "lo.tien_luy_ke": lot.truoc.amount + base,
+          "lo.ghi_chu": lot.untracked ? "Tồn trước kỳ đầu tiên có số liệu" : null,
+          "tb.don_gia": item.unitPrice,
+        };
+        values[col] = key in v ? v[key] : null;
+      }
+      plan.push({ tpl: tplLot, values });
+      r++;
+      for (const ret of lot.returns) {
+        const rv: Values = {};
+        for (const [key, col] of lotCols) {
+          const v: Record<string, ExcelJS.CellValue> = {
+            "lo.ten": returnLabel(ret),
+            "lo.sl_ky_nay": ret.qty,
+            "lo.ngay_ky_nay": ret.days,
+            "lo.tien_ky_nay": ret.amount,
+            "lo.tien_luy_ke": ret.amount,
+            "tb.don_gia": item.unitPrice,
+          };
+          rv[col] = key in v ? v[key] : null;
+        }
+        plan.push({ tpl: tplLot, values: rv });
+        r++;
+      }
+    }
+    const last = r - 1;
+    const hdValue = qty !== undefined && lots.contractRentDays ? qty * lots.contractRentDays * item.unitPrice : null;
+    const sums: Record<string, number> = {
+      "mh.tien_truoc": item.truocAmount,
+      "mh.tien_ky_nay": item.kyNayAmount,
+      "mh.tien_luy_ke": item.luyKeAmount,
+    };
+    money["hd.gia_tri"] += hdValue ?? 0;
+    for (const k of Object.keys(sums)) money[k] += sums[k];
+    const values: Values = {};
+    for (const [key, col] of itemCols) {
+      if (key in sums) {
+        values[col] =
+          lotCols.get(LOT_OF[key]) === col && last >= first
+            ? { formula: `SUBTOTAL(9,${col}${first}:${col}${last})`, result: sums[key] }
+            : sums[key];
+        continue;
+      }
+      const v: Record<string, ExcelJS.CellValue> = {
+        "tb.stt": stt,
+        "tb.ten": item.name,
+        "tb.dvt": item.unit,
+        "tb.don_gia": item.unitPrice,
+        "hd.so_luong": qty ?? null,
+        "hd.so_ngay": qty !== undefined ? lots.contractRentDays : null,
+        "hd.gia_tri": hdValue,
+        "mh.sl_truoc": sumBy(item.lots, (l) => l.truoc.qty) || null,
+        "mh.sl_ky_nay": sumBy(item.lots, (l) => l.kyNay.qty) || null,
+        "mh.sl_luy_ke": sumBy(item.lots, (l) => l.luyKe.qty),
+      };
+      values[col] = key in v ? v[key] : null;
+    }
+    itemPlan.values = values;
+  }
+
+  plan.push({ tpl: secII });
+  r++;
+  const transportCols = cols(tplTransport);
+  input.transport.forEach((t, idx) => {
+    plan.push({ tpl: tplTransport, values: mappedTransportValues(transportCols, t, idx, r) });
+    const now = transportAmount(t) ?? 0;
+    const before = tripsBefore(t) * t.unitPrice;
+    money["mh.tien_truoc"] += transportCols.get("vc.tien_truoc") === itemCols.get("mh.tien_truoc") ? before : 0;
+    money["mh.tien_ky_nay"] += transportCols.get("vc.thanh_tien") === itemCols.get("mh.tien_ky_nay") ? now : 0;
+    money["mh.tien_luy_ke"] += transportCols.get("vc.tien_luy_ke") === itemCols.get("mh.tien_luy_ke") ? before + now : 0;
+    r++;
+  });
+  const lastData = r - 1;
+
+  if (tplBefore && tplVat && tplAfter) {
+    const before = r++;
+    const vat = r;
+    const vb: Values = {};
+    const vv: Values = {};
+    const va: Values = {};
+    const vatPct = input.contract.vatPercent;
+    for (const key of LOT_MONEY) {
+      const col = itemCols.get(key);
+      if (!col) continue;
+      const b = money[key];
+      const t = excelRoundVat(b, vatPct);
+      vb[col] = { formula: `SUBTOTAL(9,${col}${secI + 1}:${col}${lastData})`, result: b };
+      vv[col] = { formula: `ROUND(${col}${before}*${String(vatPct)}%,0)`, result: t };
+      va[col] = { formula: `${col}${before}+${col}${vat}`, result: b + t };
+    }
+    plan.push({ tpl: tplBefore, values: vb }, { tpl: tplVat, values: vv }, { tpl: tplAfter, values: va });
+  }
+  rebuildRegion(ws, secI, tplAfter ?? tplTransport, plan);
+}
+
+const excelRoundVat = (amount: number, pct: number) => Math.sign(amount) * Math.round(Math.abs((amount * pct) / 100));
 
 // ───────────── Xác nhận công nợ (XNCN) ─────────────
 
@@ -942,7 +1134,7 @@ export async function buildHstt(
   const wb = new ExcelJS.Workbook();
   const buf = Buffer.isBuffer(template) ? template : Buffer.from(template as ArrayBuffer);
   await wb.xlsx.load(buf as unknown as ArrayBuffer);
-  const { roles, common, guides, issues } = inspectWorkbook(wb);
+  const { roles, common, lotSheets, guides, issues } = inspectWorkbook(wb);
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
   for (const ws of guides) wb.removeWorksheet(ws.id);
@@ -965,6 +1157,13 @@ export async function buildHstt(
       roles.delete(other);
     }
   }
+  if (range) {
+    // A custom date range has no "lũy kế": no lot table.
+    for (const ws of lotSheets.splice(0)) wb.removeWorksheet(ws.id);
+    roles.delete("theo-lo");
+  } else if (lotSheets.length && !input.lots) {
+    throw new HsttLotsMissingError(null);
+  }
   if (!range && !input.cumulative && usesCumulative(wb)) {
     throw new HsttCumulativeMissingError(input.cumulativeMissingMonth ?? null);
   }
@@ -977,6 +1176,7 @@ export async function buildHstt(
   if (range) for (const ws of [...roles.values(), ...common]) rewriteMonthForRange(ws);
   const giaTriTotals = giaTri ? fillGiaTri(giaTri, input, totals) : null;
   if (khoiLuong) fillKhoiLuong(khoiLuong, input);
+  if (input.lots) for (const ws of lotSheets) fillTheoLo(ws, input, input.lots);
 
   const { company: b, customer: a } = input;
   const text: Record<string, string> = {
@@ -1081,7 +1281,7 @@ export async function buildHstt(
     fillXncn(xncn, ledger, afterRef);
   }
 
-  const filled = [...roles.values(), ...common];
+  const filled = [...new Set([...roles.values(), ...lotSheets, ...common])];
   for (const ws of filled) fitWrappedRows(ws, fillPlaceholders(ws, text, ws === dccn ? dccnCells : cells));
   // The hand-made Khối lượng prints from its "CỘNG HÒA…" line (no blank rows on top).
   if (khoiLuong) printFromRow(khoiLuong, "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM");

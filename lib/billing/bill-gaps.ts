@@ -79,7 +79,6 @@ export function explainBillGap(input: BillGapInput): BillGap {
   const base = { formulaBeforeTax, formulaAfterTax, invoiceBeforeTax, gapBeforeTax, gapAfterTax };
   if (gapAfterTax === 0 || Math.abs(gapBeforeTax) <= 1) return { ...base, cases: [] };
 
-  const cases: GapCase[] = [];
   let opening = 0;
   let every = 0;
   const vouchers = new Map<string, { ref: string; date: IsoDate; perDay: number }>();
@@ -99,19 +98,49 @@ export function explainBillGap(input: BillGapInput): BillGap {
     }
   }
 
-  const days = multipleOf(gapBeforeTax, opening, MAX_DAYS);
-  if (days !== null) cases.push({ kind: "opening-days", days, perDay: opening, edit: "excluded-range" });
-  for (const v of vouchers.values()) {
-    const n = multipleOf(gapBeforeTax, v.perDay, MAX_DAYS);
-    if (n !== null) cases.push({ kind: "voucher-days", ref: v.ref, date: v.date, days: n, perDay: v.perDay, edit: "voucher-date" });
-  }
-  if (every !== opening) {
-    const n = multipleOf(gapBeforeTax, every, MAX_DAYS);
-    if (n !== null) cases.push({ kind: "period-days", days: n, perDay: every, edit: "excluded-range" });
-  }
+  /** Day cases explaining `gap` (opening stock, one voucher, every line). */
+  const dayCases = (gap: number): GapCase[] => {
+    const out: GapCase[] = [];
+    const days = multipleOf(gap, opening, MAX_DAYS);
+    if (days !== null) out.push({ kind: "opening-days", days, perDay: opening, edit: "excluded-range" });
+    for (const v of vouchers.values()) {
+      const n = multipleOf(gap, v.perDay, MAX_DAYS);
+      if (n !== null) out.push({ kind: "voucher-days", ref: v.ref, date: v.date, days: n, perDay: v.perDay, edit: "voucher-date" });
+    }
+    if (every !== opening) {
+      const n = multipleOf(gap, every, MAX_DAYS);
+      if (n !== null) out.push({ kind: "period-days", days: n, perDay: every, edit: "excluded-range" });
+    }
+    return out;
+  };
+  const tripCase = (t: GapTransport, trips: number): GapCase => ({
+    kind: "transport-trips",
+    name: t.name,
+    trips,
+    unitPrice: t.unitPrice,
+    edit: "transport-trips",
+  });
+
+  const cases: GapCase[] = dayCases(gapBeforeTax);
   for (const t of input.transport) {
     const n = multipleOf(gapBeforeTax, t.unitPrice, MAX_TRIPS);
-    if (n !== null) cases.push({ kind: "transport-trips", name: t.name, trips: n, unitPrice: t.unitPrice, edit: "transport-trips" });
+    if (n !== null) cases.push(tripCase(t, n));
+  }
+  // Two causes at once: N trips of one vehicle + a day case (a hand-made
+  // period with no trip entered yet and one day less, like invoice 329).
+  if (cases.length === 0) {
+    search: for (const t of input.transport) {
+      // Fewest trips first: ±1, ±2, …
+      for (const n of Array.from({ length: MAX_TRIPS * 2 }, (_, i) => (i % 2 ? 1 : -1) * (Math.floor(i / 2) + 1))) {
+        if (t.unitPrice === 0) continue;
+        const rest = gapBeforeTax - n * t.unitPrice;
+        const days = Math.abs(rest) <= 1 ? [] : dayCases(rest);
+        if (Math.abs(rest) <= 1 || days.length) {
+          cases.push(tripCase(t, n), ...days);
+          break search;
+        }
+      }
+    }
   }
   if (cases.length === 0) cases.push({ kind: "unknown", edit: "deduction" });
   return { ...base, cases };

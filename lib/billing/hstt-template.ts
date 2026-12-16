@@ -27,7 +27,8 @@ import {
   ROLE_PREFIX,
   SHEET_ROLES,
   TRANSPORT_COLUMNS,
-  columnFamily,
+  columnAllowed,
+  MULTI_SHEET_ROLES,
   columnRowOf,
   parseRole,
   placeholderKeys,
@@ -149,6 +150,8 @@ export interface WorkbookRoles {
   roles: Map<SheetRole, ExcelJS.Worksheet>;
   /** "sheet:chung" sheets: placeholders only. */
   common: ExcelJS.Worksheet[];
+  /** "sheet:theo-lo" sheets (several allowed; `roles` holds the first). */
+  lotSheets: ExcelJS.Worksheet[];
   guides: ExcelJS.Worksheet[];
   sheets: TemplateSheetInfo[];
   issues: TemplateIssue[];
@@ -226,7 +229,7 @@ export function columnMap(ws: ExcelJS.Worksheet): Map<number, Map<string, string
  * (equipment, transport, totals) is in one column, the one of {{tb.thanh_tien}}.
  */
 function checkColumns(ws: ExcelJS.Worksheet, role: SheetRole | null, issues: TemplateIssue[]) {
-  const table = role === "gia-tri" || role === "khoi-luong";
+  const table = role === "gia-tri" || role === "khoi-luong" || role === "theo-lo";
   const rowMarker = new Map<number, string>();
   if (table) for (const [m, rows] of readMarkers(ws)) for (const r of rows) rowMarker.set(r, m);
   let used = false;
@@ -241,11 +244,11 @@ function checkColumns(ws: ExcelJS.Worksheet, role: SheetRole | null, issues: Tem
       return;
     }
     const row = table ? columnRowOf(rowMarker.get(Number(cell.row))) : null;
-    if (!row || columnFamily(row) !== keys[0].split(".")[0]) {
+    if (!row || !columnAllowed(row, keys[0])) {
       issues.push({ level: "error", code: "columnWrongRow", ...at, values: { key: keys[0] } });
     } else used = true;
   });
-  if (!table || !used) return;
+  if (!table || !used || role === "theo-lo") return;
   const markers = readMarkers(ws);
   const map = columnMap(ws);
   const lineRow = markers.get("row:dong-dau")?.[0];
@@ -306,6 +309,15 @@ function checkMarkers(ws: ExcelJS.Worksheet, role: SheetRole, issues: TemplateIs
       });
     }
   }
+  // A lot table either has the three total rows or none (a quantity table).
+  if (role === "theo-lo") {
+    const totals = ROLE_OPTIONAL_MARKERS[role];
+    if (totals.some((m) => markers.has(m))) {
+      for (const m of totals.filter((x) => !markers.has(x))) {
+        issues.push({ level: "error", code: "missingMarker", sheet: ws.name, values: { marker: m } });
+      }
+    }
+  }
   const missing = required.filter((m) => !markers.has(m));
   for (const m of missing) issues.push({ level: "error", code: "missingMarker", sheet: ws.name, values: { marker: m } });
   if (missing.length) return;
@@ -341,6 +353,7 @@ function checkFormulas(ws: ExcelJS.Worksheet, names: Set<string>, issues: Templa
 export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
   const roles = new Map<SheetRole, ExcelJS.Worksheet>();
   const common: ExcelJS.Worksheet[] = [];
+  const lotSheets: ExcelJS.Worksheet[] = [];
   const guides: ExcelJS.Worksheet[] = [];
   const sheets: TemplateSheetInfo[] = [];
   const issues: TemplateIssue[] = [];
@@ -376,11 +389,12 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
     }
     sheets.push({ name: ws.name, role });
     const other = roles.get(role);
-    if (other) {
+    if (MULTI_SHEET_ROLES.has(role)) lotSheets.push(ws);
+    if (other && !MULTI_SHEET_ROLES.has(role)) {
       issues.push({ level: "error", code: "duplicateRole", sheet: ws.name, values: { role, other: other.name } });
       continue;
     }
-    roles.set(role, ws);
+    if (!other) roles.set(role, ws);
     const found = checkPlaceholders(ws, issues);
     checkMarkers(ws, role, issues);
     checkColumns(ws, role, issues);
@@ -389,7 +403,7 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
     }
   }
   if (roles.size === 0) issues.push({ level: "error", code: "noRoleSheet" });
-  return { roles, common, guides, sheets, issues };
+  return { roles, common, lotSheets, guides, sheets, issues };
 }
 
 // ───────────── Package-level checks ─────────────
@@ -467,6 +481,7 @@ const ROLE_SHORT: Record<SheetRole, string> = {
   xncn: "Xác nhận công nợ",
   "gia-tri": "Giá trị",
   "khoi-luong": "Khối lượng",
+  "theo-lo": "Theo lô",
 };
 
 /** Whether a template uses placeholders that need the cumulative figures. */

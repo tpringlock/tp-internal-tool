@@ -29,12 +29,12 @@ export default async function BillingContractPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ add?: string; tab?: string }>;
+  searchParams: Promise<{ add?: string; tab?: string; ky_lam_tay?: string }>;
 }) {
   const user = await requireBillingViewer();
   const canEdit = canEditBilling(user.profile.role);
   const { id } = await params;
-  const { add = "", tab } = await searchParams;
+  const { add = "", tab, ky_lam_tay } = await searchParams;
   const hsttTab = tab === "hstt";
   const t = await getTranslations("Billing");
   const supabase = await createClient();
@@ -170,7 +170,7 @@ export default async function BillingContractPage({
       </nav>
 
       {hsttTab ? (
-        <ContractHsttTab contract={contract} canEdit={canEdit} />
+        <ContractHsttTab contract={contract} canEdit={canEdit} checkHandPeriods={ky_lam_tay === "1"} />
       ) : (
       <>
       <Card>

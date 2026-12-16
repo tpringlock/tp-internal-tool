@@ -10,13 +10,25 @@ import { TransportPricesEditor } from "./transport-prices-editor";
 import { AdvancesEditor } from "./advances-editor";
 import { DebtHistoryEditor } from "./debt-history-editor";
 import { ContractTemplateForm } from "./contract-template-form";
+import { ContractQuantitiesEditor } from "./contract-quantities-editor";
+import { HandPeriodsCard } from "./hand-periods-card";
+import { printedName } from "@/lib/billing/price-lines";
 
 /**
  * "HSTT" tab of a contract (0038): Bên A + contract fields, transport price
  * list, advances, the debt kept by hand before the app (0047) and the HSTT template (0041). The page guard already ran (requireBillingViewer); every
  * form is disabled for "Chỉ xem" and the actions refuse them anyway.
  */
-export async function ContractHsttTab({ contract, canEdit }: { contract: BillingContract; canEdit: boolean }) {
+export async function ContractHsttTab({
+  contract,
+  canEdit,
+  checkHandPeriods = false,
+}: {
+  contract: BillingContract;
+  canEdit: boolean;
+  /** Rebuild the hand-made periods from MISA (reads files: only on request). */
+  checkHandPeriods?: boolean;
+}) {
   const t = await getTranslations("Hstt");
   const tt = await getTranslations("HsttTemplates");
   const supabase = await createClient();
@@ -34,9 +46,15 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
         .order("kind")
         .order("sort_order"),
     ]);
-  const [current, { data: templates }] = await Promise.all([
+  const [current, { data: templates }, { data: quantities }, { data: priceLines }] = await Promise.all([
     contractTemplate(supabase, contract.id),
     supabase.from("billing_hstt_templates").select("id, name").eq("status", "active").order("name"),
+    supabase.from("billing_contract_quantities").select("*").eq("contract_id", contract.id).order("sort_order"),
+    supabase
+      .from("billing_price_lines")
+      .select("ma_vt, ten_vt, print_name")
+      .eq("contract_id", contract.id)
+      .order("sort_order"),
   ]);
   // Remount the list editors when the saved rows change (new ids after a save).
   const stamp = (rows: { id: string; updated_at: string }[] | null) =>
@@ -128,6 +146,30 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
         </Card>
       </div>
 
+      <Card data-tour="hstt-quantities">
+        <CardHeader>
+          <CardTitle>{t("lots.quantitiesTitle")}</CardTitle>
+          <p className="mt-1 text-sm text-slate-500">{t("lots.quantitiesSubtitle")}</p>
+        </CardHeader>
+        <CardBody>
+          <ContractQuantitiesEditor
+            key={`${stamp(quantities)}#${hstt?.contract_rent_days ?? ""}`}
+            contractId={contract.id}
+            rows={(quantities ?? []).map((q) => ({
+              ma_vt: q.ma_vt,
+              source: q.source,
+              doc_no: q.doc_no,
+              doc_date: q.doc_date,
+              qty: Number(q.qty),
+              note: q.note,
+            }))}
+            rentDays={hstt?.contract_rent_days ?? null}
+            codes={(priceLines ?? []).map((l) => ({ ma_vt: l.ma_vt, label: printedName(l) }))}
+            readOnly={!canEdit}
+          />
+        </CardBody>
+      </Card>
+
       <Card data-tour="hstt-debt-history">
         <CardHeader>
           <CardTitle>{t("debtHistory.title")}</CardTitle>
@@ -150,6 +192,7 @@ export async function ContractHsttTab({ contract, canEdit }: { contract: Billing
           />
         </CardBody>
       </Card>
+      <HandPeriodsCard contract={contract} hstt={hstt} canEdit={canEdit} run={checkHandPeriods} />
     </div>
   );
 }

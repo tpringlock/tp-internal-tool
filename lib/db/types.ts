@@ -764,6 +764,45 @@ export type BillingContractHstt = {
   /** Debt at the END of opening_debt_month ("YYYY-MM"); both null or both set. */
   opening_debt: number | null;
   opening_debt_month: string | null;
+  /** Rent days of the contract value {{hd.gia_tri}} (0057, Thacons: 30); null = not printed. */
+  contract_rent_days: number | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Quantity of a MISA code in the contract or one appendix (0057, A6 P4). */
+export type BillingContractQuantitySource = "contract" | "appendix";
+export type BillingContractQuantity = {
+  id: string;
+  contract_id: string;
+  ma_vt: string;
+  source: BillingContractQuantitySource;
+  doc_no: string;
+  doc_date: string | null;
+  qty: number;
+  note: string;
+  sort_order: number;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Trips of one vehicle in a period billed by hand (billing_hand_periods.transport). */
+export type HandPeriodTransport = { name: string; trips: number; unit_price: number };
+
+/**
+ * What a period billed by hand before the web (month <= opening_debt_month)
+ * did differently from the formula (0057, docs/billing-rules.md 7c). No row =
+ * the formula, no trip.
+ */
+export type BillingHandPeriod = {
+  id: string;
+  contract_id: string;
+  period_month: string;
+  excluded_ranges: { from: string; to: string; reason: string }[];
+  transport: HandPeriodTransport[];
+  note: string;
   updated_by: string | null;
   created_at: string;
   updated_at: string;
@@ -1390,11 +1429,25 @@ export interface Database {
           | "advances_note"
           | "opening_debt"
           | "opening_debt_month"
+          | "contract_rent_days"
           | "updated_by"
           | "created_at"
           | "updated_at"
         >,
         Partial<BillingContractHstt>
+      >;
+      billing_contract_quantities: Table<
+        BillingContractQuantity,
+        Insert<
+          BillingContractQuantity,
+          "id" | "source" | "doc_no" | "doc_date" | "note" | "sort_order" | "updated_by" | "created_at" | "updated_at"
+        >,
+        Partial<BillingContractQuantity>
+      >;
+      billing_hand_periods: Table<
+        BillingHandPeriod,
+        Insert<BillingHandPeriod, "id" | "excluded_ranges" | "transport" | "note" | "updated_by" | "created_at" | "updated_at">,
+        Partial<BillingHandPeriod>
       >;
       billing_transport_prices: Table<
         BillingTransportPrice,

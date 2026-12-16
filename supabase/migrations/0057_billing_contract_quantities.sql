@@ -1,4 +1,4 @@
--- DRAFT – not in supabase/migrations/ until the project owner approves it.
+-- Approved by the project owner 16/12/2026.
 -- Design: docs/thiet-ke-a6-mau-khach.md section 8.
 --
 -- A6: HSTT in a customer's own template (Thacons). Two additions:

@@ -18,8 +18,10 @@
 export const MARKER_COLUMN = 26; // Z
 export const ROLE_PREFIX = "sheet:";
 
-export const SHEET_ROLES = ["dntt", "dccn", "xncn", "gia-tri", "khoi-luong"] as const;
+export const SHEET_ROLES = ["dntt", "dccn", "xncn", "gia-tri", "khoi-luong", "theo-lo"] as const;
 export type SheetRole = (typeof SHEET_ROLES)[number];
+/** Roles a template may use on several sheets (Thacons: a value and a quantity table by lot). */
+export const MULTI_SHEET_ROLES: ReadonlySet<SheetRole> = new Set(["theo-lo"]);
 /** Z1 value of a guide sheet (removed from the generated file). */
 export const GUIDE_ROLE = "huong-dan";
 /** Z1 value of a sheet that only gets its placeholders filled (no table); several allowed. */
@@ -42,6 +44,7 @@ export const ROLE_LABELS: Record<SheetRole, string> = {
   xncn: "Biên bản xác nhận công nợ (sheet DCCN)",
   "gia-tri": "Biên bản đối chiếu giá trị thuê thiết bị",
   "khoi-luong": "Biên bản đối chiếu khối lượng thuê thiết bị",
+  "theo-lo": "Bảng theo lô giao: lũy kế kỳ trước, kỳ này, lũy kế (mẫu khách, nhiều sheet được)",
 };
 
 export const MARKERS = {
@@ -62,6 +65,9 @@ export const MARKERS = {
   "xn:giam": "Dòng mục 3 Số phát sinh giảm trong kỳ (ô D = tổng)",
   "xn:dong-giam": "Mỗi khoản phát sinh giảm (thanh toán) một dòng (B ngày, C nội dung, D số tiền)",
   "xn:con-lai": "Dòng mục 4 Công nợ còn lại (ô D = mục 2 - mục 3)",
+  "lo:mat-hang": "Bảng theo lô: dòng của mỗi mặt hàng (tổng các lô của nó)",
+  "lo:dong": "Bảng theo lô: mỗi lô giao một dòng (hàng trả: một dòng dưới lô bị trừ)",
+  "lo:van-chuyen": "Bảng theo lô: mỗi loại xe một dòng",
 } as const;
 export type MarkerKey = keyof typeof MARKERS;
 
@@ -85,6 +91,7 @@ export const ROLE_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
   xncn: ["xn:dat-coc", "xn:dong-dat-coc", "xn:tang", "xn:dong-tang", "xn:giam", "xn:dong-giam", "xn:con-lai"],
   "gia-tri": [...TABLE_MARKERS, "total:truoc-thue", "total:vat", "total:sau-thue"],
   "khoi-luong": TABLE_MARKERS,
+  "theo-lo": ["section:thiet-bi", "lo:mat-hang", "lo:dong", "section:van-chuyen", "lo:van-chuyen"],
 };
 /** Markers allowed on a role sheet besides the required ones. */
 export const ROLE_OPTIONAL_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
@@ -93,6 +100,8 @@ export const ROLE_OPTIONAL_MARKERS: Record<SheetRole, readonly MarkerKey[]> = {
   xncn: [],
   "gia-tri": ["bang-chu"],
   "khoi-luong": [],
+  // Totals: all three or none, right after lo:van-chuyen (a quantity table has none).
+  "theo-lo": ["total:truoc-thue", "total:vat", "total:sau-thue"],
 };
 
 export type PlaceholderKind = "text" | "number";
@@ -186,8 +195,8 @@ export const CUMULATIVE_PLACEHOLDERS: ReadonlySet<string> = new Set([
 
 // ───────────── Column placeholders (A6) ─────────────
 
-/** Table rows a column placeholder may sit on. */
-export type ColumnRow = "section" | "line" | "cong" | "transport";
+/** Table rows a column placeholder may sit on ("lot-item" / "lot": sheet:theo-lo). */
+export type ColumnRow = "section" | "line" | "cong" | "transport" | "lot-item" | "lot";
 
 export interface ColumnSpec {
   key: string;
@@ -202,9 +211,9 @@ const LINE_CONG: readonly ColumnRow[] = ["line", "cong"];
 
 /** Equipment columns ({{tb.*}}): rows section:thiet-bi, row:dong-dau, row:dong-tiep, row:cong. */
 export const EQUIPMENT_COLUMNS: readonly ColumnSpec[] = [
-  c("tb.stt", "STT của mặt hàng (chỉ dòng đầu)", LINE),
-  c("tb.ten", "Tên thiết bị (in)", LINE_CONG),
-  c("tb.dvt", "Đơn vị tính", LINE_CONG),
+  c("tb.stt", "STT của mặt hàng (chỉ dòng đầu)", ["line", "lot-item"]),
+  c("tb.ten", "Tên thiết bị (in)", ["line", "cong", "lot-item"]),
+  c("tb.dvt", "Đơn vị tính", ["line", "cong", "lot-item"]),
   c("tb.loai", "Tồn đầu kỳ / Phát sinh tăng / Phát sinh giảm", LINE),
   c("tb.ngay_phieu", "Ngày nhận/trả trên phiếu", LINE),
   c("tb.ngay_cuoi", "Ngày tính thời gian (cuối kỳ)", LINE),
@@ -215,7 +224,7 @@ export const EQUIPMENT_COLUMNS: readonly ColumnSpec[] = [
   c("tb.sl_giam", "Số lượng trả trong kỳ (số dương)", LINE_CONG),
   c("tb.sl_cong_don", "Số lượng cộng dồn sau dòng", LINE_CONG),
   c("tb.so_ngay", "Thời gian thuê (ngày); dòng Cộng = số ngày của kỳ", LINE_CONG),
-  c("tb.don_gia", "Đơn giá thuê / ngày", LINE),
+  c("tb.don_gia", "Đơn giá thuê / ngày", ["line", "lot-item", "lot"]),
   c("tb.thanh_tien", "Thành tiền (dòng mục I = tổng mục I)", ["section", "line", "cong"]),
   c("tb.ghi_chu", "Ghi chú (ngày nghỉ, ngày phiếu…)", LINE),
 ];
@@ -230,10 +239,44 @@ export const TRANSPORT_COLUMNS: readonly ColumnSpec[] = [
   c("vc.don_gia", "Đơn giá / chuyến", ["transport"]),
   c("vc.thanh_tien", "Thành tiền", ["transport"]),
   c("vc.ghi_chu", "Ghi chú", ["transport"]),
+  c("vc.chuyen_truoc", "Số chuyến lũy kế đến hết kỳ trước (= lũy kế − kỳ này)", ["transport"]),
+  c("vc.tien_truoc", "Thành tiền lũy kế đến hết kỳ trước", ["transport"]),
+  c("vc.tien_luy_ke", "Thành tiền lũy kế đến hết kỳ này", ["transport"]),
+];
+
+const LOT_ITEM: readonly ColumnRow[] = ["lot-item"];
+const LOT: readonly ColumnRow[] = ["lot"];
+
+/**
+ * sheet:theo-lo (A6 P3). Item row: {{hd.*}} (contract quantities, 0057) and
+ * {{mh.*}} (sum of its lots). Lot row: {{lo.*}}, "truoc" = up to the end of
+ * the previous period, "ky_nay" = this period, "luy_ke" = up to the end of it.
+ */
+export const LOT_COLUMNS: readonly ColumnSpec[] = [
+  c("hd.so_luong", "Số lượng theo hợp đồng + phụ lục", LOT_ITEM),
+  c("hd.so_ngay", "Số ngày tính giá trị hợp đồng", LOT_ITEM),
+  c("hd.gia_tri", "Giá trị theo hợp đồng = số lượng × số ngày × đơn giá", LOT_ITEM),
+  c("mh.sl_truoc", "Mặt hàng: số lượng còn thuê hết kỳ trước", LOT_ITEM),
+  c("mh.sl_ky_nay", "Mặt hàng: số lượng thuê kỳ này", LOT_ITEM),
+  c("mh.sl_luy_ke", "Mặt hàng: số lượng còn thuê hết kỳ này", LOT_ITEM),
+  c("mh.tien_truoc", "Mặt hàng: thành tiền lũy kế đến hết kỳ trước", LOT_ITEM),
+  c("mh.tien_ky_nay", "Mặt hàng: thành tiền kỳ này", LOT_ITEM),
+  c("mh.tien_luy_ke", "Mặt hàng: thành tiền lũy kế đến hết kỳ này", LOT_ITEM),
+  c("lo.ten", "Tên lô (“- Lô giao 29/08 (TC-TL-01)”, “- Trả 16/11 (TL-03)”)", LOT),
+  c("lo.sl_truoc", "Lô: số lượng còn thuê hết kỳ trước", LOT),
+  c("lo.ngay_truoc", "Lô: số ngày thuê lũy kế đến hết kỳ trước", LOT),
+  c("lo.sl_ky_nay", "Lô: số lượng kỳ này (dòng trả: số âm)", LOT),
+  c("lo.ngay_ky_nay", "Lô: số ngày thuê kỳ này", LOT),
+  c("lo.sl_luy_ke", "Lô: số lượng còn thuê hết kỳ này", LOT),
+  c("lo.ngay_luy_ke", "Lô: số ngày thuê lũy kế đến hết kỳ này", LOT),
+  c("lo.tien_truoc", "Lô: thành tiền lũy kế đến hết kỳ trước", LOT),
+  c("lo.tien_ky_nay", "Lô: thành tiền kỳ này", LOT),
+  c("lo.tien_luy_ke", "Lô: thành tiền lũy kế đến hết kỳ này", LOT),
+  c("lo.ghi_chu", "Lô: ghi chú (tháng bắt đầu tính, số phiếu trả)", LOT),
 ];
 
 export const COLUMN_KEYS: ReadonlySet<string> = new Set(
-  [...EQUIPMENT_COLUMNS, ...TRANSPORT_COLUMNS].map((x) => x.key),
+  [...EQUIPMENT_COLUMNS, ...TRANSPORT_COLUMNS, ...LOT_COLUMNS].map((x) => x.key),
 );
 
 /** The table row a marker stands for, if column placeholders may sit on it. */
@@ -247,14 +290,26 @@ export function columnRowOf(marker: string | undefined): ColumnRow | null {
     case "row:cong":
       return "cong";
     case "row:van-chuyen":
+    case "lo:van-chuyen":
       return "transport";
+    case "lo:mat-hang":
+      return "lot-item";
+    case "lo:dong":
+      return "lot";
     default:
       return null;
   }
 }
 
-/** Which placeholder family a table row takes. */
-export const columnFamily = (row: ColumnRow): "tb" | "vc" => (row === "transport" ? "vc" : "tb");
+/** Whether a column placeholder may sit on a table row: its family and the rows it is filled on. */
+export function columnAllowed(row: ColumnRow, key: string): boolean {
+  const spec = [...EQUIPMENT_COLUMNS, ...TRANSPORT_COLUMNS, ...LOT_COLUMNS].find((x) => x.key === key);
+  if (!spec) return false;
+  if (row === "lot-item" || row === "lot") return spec.filled.includes(row);
+  // Giá trị / Khối lượng rows: tb on the equipment rows, vc on the transport row.
+  const family = key.split(".")[0];
+  return row === "transport" ? family === "vc" : family === "tb";
+}
 
 export const PLACEHOLDER_KEYS: ReadonlySet<string> = new Set(PLACEHOLDERS.map((x) => x.key));
 export const NUMBER_PLACEHOLDERS: ReadonlySet<string> = new Set(
@@ -268,6 +323,7 @@ export const ROLE_EXPECTED_PLACEHOLDERS: Record<SheetRole, readonly string[]> = 
   xncn: [],
   "gia-tri": [],
   "khoi-luong": [],
+  "theo-lo": [],
 };
 
 export const PLACEHOLDER_RE = /\{\{([^{}]*)\}\}/g;
