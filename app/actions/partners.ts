@@ -87,6 +87,79 @@ export async function createPartner(_prev: FormState, formData: FormData): Promi
   redirect(safeReturnTo(formData.get("return_to")) ?? `/partners/${data.id}`);
 }
 
+/**
+ * Documents sidebar, Nhà cung cấp zone: add a supplier in one step and open
+ * its documents. Either flags a partner that already exists (a customer that
+ * also sells to TP: same company, same tax code) or creates a new one with
+ * only the basic fields; the rest is filled on /partners later.
+ */
+export async function quickAddSupplier(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requirePartnerEditor();
+  const t = await getTranslations("DocFolders");
+  const supabase = await createClient();
+  const relations = {
+    rents_to_tp: formData.get("rents_to_tp") === "on",
+    rents_from_tp: formData.get("rents_from_tp") === "on",
+    trades_with_tp: formData.get("trades_with_tp") === "on",
+  };
+
+  const existingId = String(formData.get("client_id") ?? "");
+  if (existingId) {
+    if (!/^[0-9a-f-]{36}$/.test(existingId)) return { error: t("supplierPickInvalid") };
+    const { data, error } = await supabase
+      .from("clients")
+      .update({ is_supplier: true, ...relations, updated_by: user.id })
+      .eq("id", existingId)
+      .select("id, code, name")
+      .maybeSingle();
+    if (error) return { error: await userError(error) };
+    // RLS filtered it out, or it was deleted meanwhile.
+    if (!data) return { error: t("supplierPickInvalid") };
+    await logActivity(supabase, {
+      action: "partner.updated",
+      entityType: "client",
+      entityId: data.id,
+      metadata: { code: data.code, name: data.name, is_supplier: true, via: "documents" },
+    });
+    revalidatePartners();
+    redirect(`/documents/suppliers/${data.id}`);
+  }
+
+  const parsed = partnerSchema.safeParse({
+    code: formData.get("code"),
+    name: formData.get("name"),
+    tax_code: formData.get("tax_code"),
+    address: formData.get("address"),
+    is_customer: false,
+    is_supplier: true,
+    ...relations,
+  });
+  if (!parsed.success) {
+    const tv = await getTranslations("Validation");
+    return { fieldErrors: translateFieldErrors(tv, parsed.error) };
+  }
+  const { data, error } = await supabase
+    .from("clients")
+    .insert({ ...parsed.data, created_by: user.id, updated_by: user.id })
+    .select("id")
+    .single();
+  if (error || !data) {
+    if (error?.code === UNIQUE_VIOLATION) {
+      if (error.message.includes("tax_code")) return { fieldErrors: { tax_code: [t("supplierTaxCodeInUse")] } };
+      return uniqueError(error.message);
+    }
+    return { error: error ? await userError(error) : t("supplierSaveFailed") };
+  }
+  await logActivity(supabase, {
+    action: "partner.created",
+    entityType: "client",
+    entityId: data.id,
+    metadata: { code: parsed.data.code, name: parsed.data.name, via: "documents" },
+  });
+  revalidatePartners();
+  redirect(`/documents/suppliers/${data.id}`);
+}
+
 export async function updatePartner(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requirePartnerEditor();
   const t = await getTranslations("Partners");

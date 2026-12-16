@@ -9,6 +9,7 @@ import { DocumentPreview } from "@/components/document-preview";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { requestOrigin } from "@/lib/site-url";
 import { labelForAction } from "@/lib/activity-labels";
+import { ACTIVITY_VISIBLE, groupActivity, type ActivityGroup } from "@/lib/documents/activity-groups";
 import { ShareManager, type ShareLinkView } from "./share-manager";
 import { ShareBundleList } from "../share-bundle-list";
 import { shortShareUrl } from "@/lib/documents/share-code";
@@ -92,7 +93,7 @@ export default async function DocumentDetailPage({
     : "—";
   const canShare = folder ? canShareDocument(access, folder) : false;
 
-  const activity = (activityData ?? []) as unknown as ActivityRow[];
+  const activity = groupActivity((activityData ?? []) as unknown as ActivityRow[]);
 
   const origin = await requestOrigin();
   const bundles = await loadShareBundles(supabase, origin, { documentId: doc.id });
@@ -196,25 +197,54 @@ export default async function DocumentDetailPage({
                   {t("noActivity")}
                 </p>
               ) : (
-                <ul className="divide-y divide-slate-100">
-                  {activity.map((a) => (
-                    <li key={a.id} className="px-5 py-2.5 text-sm">
-                      <span className="text-slate-800">
-                        {labelForAction(ta, a.action)}
-                      </span>
-                      <div className="text-xs text-slate-500">
-                        {a.actor?.full_name ?? t("aClient")} ·{" "}
-                        {formatDateTime(a.created_at)}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ActivityList groups={activity.slice(0, ACTIVITY_VISIBLE)} label={(a) => labelForAction(ta, a)} t={t} />
+                  {activity.length > ACTIVITY_VISIBLE && (
+                    <details className="group border-t border-slate-100">
+                      <summary className="cursor-pointer list-none px-5 py-2.5 text-sm font-medium text-primary hover:underline group-open:hidden">
+                        {t("activityMore", { count: activity.length - ACTIVITY_VISIBLE })}
+                      </summary>
+                      <ActivityList groups={activity.slice(ACTIVITY_VISIBLE)} label={(a) => labelForAction(ta, a)} t={t} />
+                    </details>
+                  )}
+                </>
               )}
             </CardBody>
           </Card>
         </div>
       </div>
     </div>
+  );
+}
+
+function ActivityList({
+  groups,
+  label,
+  t,
+}: {
+  groups: ActivityGroup[];
+  label: (action: string) => string;
+  t: Awaited<ReturnType<typeof getTranslations<"Documents">>>;
+}) {
+  return (
+    <ul className="divide-y divide-slate-100">
+      {groups.map((a) => (
+        <li key={a.key} className="px-5 py-2.5 text-sm">
+          <span className="text-slate-800">{label(a.action)}</span>
+          {a.count > 1 && (
+            <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+              {t("activityTimes", { count: a.count })}
+            </span>
+          )}
+          <div className="text-xs text-slate-500">
+            {a.actor ?? t("aClient")} ·{" "}
+            {a.count > 1
+              ? t("activityRange", { from: formatDateTime(a.earliest), to: formatDateTime(a.latest) })
+              : formatDateTime(a.latest)}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
