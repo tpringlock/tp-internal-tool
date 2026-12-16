@@ -11,6 +11,7 @@ import { AsideHeading, WorkspaceAside } from "@/components/workspace-aside";
 import { CreateClientForm } from "@/app/(app)/admin/clients/client-forms";
 import type { DocumentZone } from "@/lib/db/types";
 import { NewFolderButton } from "./folder-actions";
+import { AddSupplierForm } from "./add-supplier-form";
 
 export interface SidebarClient {
   id: string;
@@ -172,9 +173,13 @@ export function ClientSidebar({
         <Dialog
           open={addOpen}
           onClose={() => setAddOpen(false)}
-          title={t("addCustomer")}
+          title={zone === "supplier" ? tf("addSupplier") : t("addCustomer")}
         >
-          <CreateClientForm />
+          {zone === "supplier" ? (
+            <AddSupplierForm partners={customers.filter((c) => !suppliers.some((s) => s.id === c.id))} />
+          ) : (
+            <CreateClientForm />
+          )}
         </Dialog>
       )}
     </>
@@ -278,12 +283,12 @@ function ClientList({
         title={isSupplier ? tf("zoneSupplier") : t("customers")}
         subtitle={isSupplier ? tf("supplierCount", { count: clients.length }) : t("customerCount", { count: clients.length })}
         action={
-          canManage && !isSupplier && (
+          canManage && (
             <button
               type="button"
               onClick={onAdd}
-              aria-label={t("addCustomer")}
-              title={t("addCustomer")}
+              aria-label={isSupplier ? tf("addSupplier") : t("addCustomer")}
+              title={isSupplier ? tf("addSupplier") : t("addCustomer")}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white shadow-sm transition-colors hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" />
