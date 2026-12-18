@@ -213,7 +213,7 @@ const LINE_CONG: readonly ColumnRow[] = ["line", "cong"];
 export const EQUIPMENT_COLUMNS: readonly ColumnSpec[] = [
   c("tb.stt", "STT của mặt hàng (chỉ dòng đầu)", ["line", "lot-item"]),
   c("tb.ten", "Tên thiết bị (in)", ["line", "cong", "lot-item"]),
-  c("tb.dvt", "Đơn vị tính", ["line", "cong", "lot-item"]),
+  c("tb.dvt", "Đơn vị tính", ["line", "cong", "lot-item", "lot"]),
   c("tb.loai", "Tồn đầu kỳ / Phát sinh tăng / Phát sinh giảm", LINE),
   c("tb.ngay_phieu", "Ngày nhận/trả trên phiếu", LINE),
   c("tb.ngay_cuoi", "Ngày tính thời gian (cuối kỳ)", LINE),

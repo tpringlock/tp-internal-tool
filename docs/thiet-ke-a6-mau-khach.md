@@ -133,6 +133,7 @@ theo 3 cột: `truoc` (lũy kế đến hết kỳ trước), `ky_nay`, `luy_ke`
   - Tab HSTT của hợp đồng: khối "Số lượng theo hợp đồng" (`contract-quantities-editor.tsx`, action `saveContractQuantities`) và khối "Kỳ làm tay so với công thức" (`hand-periods-card.tsx`; chỉ đọc file MISA khi bấm, `?ky_lam_tay=1`; sửa bằng `saveHandPeriod`).
 - Vận chuyển trong bảng theo lô: số chuyến kỳ trước = "lũy kế" nhập ở dữ liệu kỳ trừ số chuyến kỳ này.
 - Giảm trừ sau thuế không in trong bảng theo lô.
+- **Mẫu Thacons (18/12/2026):** file `Mau-HSTT-Thacons-theo-lo.xlsx` sinh từ file làm tay kỳ 02 (không lưu trong repo). Engine thêm: một ô `{{…}}` đặt nhiều lần trên cùng dòng thì mọi ô được điền (`columnCopies`, bảng khối lượng lặp cột "đề nghị thanh toán"), `{{tb.dvt}}` dùng được trên dòng lô. Xuất thử kỳ 02 ra đúng: trước thuế 15.140.620 / 22.741.300 / 37.881.920, sau thuế 16.351.870 / 24.560.604 / 40.912.474, ĐNTT 24.560.604. Khác file làm tay: bảng chi tiết kỳ in ngày bắt đầu tính tiền (26/09, 08/10) thay vì ngày trước đó, và có dòng "Cộng" mỗi mặt hàng; mục I/II không có tổng phụ; thêm sheet xác nhận công nợ (file tay không có).
 
 **Cách chia lô** (`lib/billing/lots.ts`, thuần, có test):
 1. Lấy các dòng engine của kỳ (`RentItemResult.lines`). Mỗi dòng phát sinh + là một lô mới, số ngày và tiền lấy đúng của dòng đó.
