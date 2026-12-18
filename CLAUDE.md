@@ -17,7 +17,7 @@ Portal nội bộ của Ringlock TP (ringlocktp.vn). Một app Next.js duy nhấ
 - Next.js 16 (App Router, Turbopack), React 19, TypeScript, Tailwind v4, lucide-react.
 - Supabase: Postgres + Auth + Storage, gọi bằng `@supabase/ssr` / `supabase-js`. **Không dùng Prisma.**
 - next-intl (hiện chỉ bật locale `vi`, nhưng `messages/en.json` vẫn phải giữ đồng bộ).
-- zod + react-hook-form, vitest.
+- zod, vitest. Form dùng `useFormAction` + server action (không dùng react-hook-form).
 - UI kit tự viết trong `components/ui/`. **Không dùng shadcn/Radix**, đừng cài thêm thư viện UI.
 - Next 16 có thay đổi lớn: `middleware.ts` đổi thành `proxy.ts`, `params`/`searchParams` là Promise. Khi không chắc API, đọc `node_modules/next/dist/docs/` trước khi viết (xem AGENTS.md).
 
@@ -45,7 +45,7 @@ Lint hiện có sẵn 2 lỗi cũ ("Cannot create components during render" ở 
 - `app/actions/*.ts`: server actions (mỗi domain 1 file). `app/api/*`: route handlers (tải file, stream video, share link, MISA sync).
 - `lib/auth/dal.ts`: `getSessionUser`, `requireUser`, `requireContentManager`, `requireBillingUser`, `requireAdmin` (server-only). `lib/auth/roles.ts`: `canManageContent`, `canUseBilling` (client-safe).
 - `lib/app-modules.ts`: danh sách module cho switcher. Thêm module mới thì sửa ở đây và thêm key `AppModules.<id>` trong messages.
-- `lib/db/types.ts`: kiểu DB viết tay, **phải cập nhật cùng lúc với migration**. (`types.generated.ts` là file cũ, mã hóa UTF-16, không dùng.)
+- `lib/db/types.ts`: kiểu DB viết tay, **phải cập nhật cùng lúc với migration**.
 - `supabase/migrations/NNNN_*.sql`: schema + RLS, đánh số tăng dần. `supabase/revert/`: file revert viết tay (không phải migration, không để `db push` chạy).
 - `lib/billing/`: module tính tiền thuê (engine, parser MISA, xuất Excel) + helper của app. **Không sửa logic `engine.ts`, `misa-parser.ts`, `dates.ts`, `merge-ledgers.ts` khi chưa hỏi chủ dự án.**
 
