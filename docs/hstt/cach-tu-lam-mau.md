@@ -167,6 +167,35 @@ Dùng khi mẫu của khách xếp cột khác mẫu TP. Trên các dòng mẫu 
 - Hệ thống vẫn ghi công thức như mẫu chuẩn khi đủ cột: thành tiền = đơn giá × số ngày × `tb.sl`; số ngày = ngày cuối − ngày phiếu + 1; dòng Cộng = tổng các dòng của mặt hàng.
 - **Biểu Giá trị** phải có `{{tb.thanh_tien}}` ở dòng `row:dong-dau`. Mọi tiền (thiết bị, vận chuyển, các dòng tổng, thuế, giảm trừ) ghi ở **cùng cột đó**; ô của cột đó ở dòng mục I và các dòng tổng không được nằm trong vùng gộp ô (ví dụ dòng tổng gộp A:H khi tiền ở cột I).
 - Bảng dùng cột tự chọn thì không tự gộp ô STT của mỗi mặt hàng như mẫu chuẩn.
+- Một ô dữ liệu được đặt **nhiều lần trên cùng một dòng** (ví dụ bảng khối lượng của Thacons lặp "Khối lượng thực hiện" sang "Khối lượng đề nghị thanh toán"): mọi ô đều được điền cùng một giá trị.
+
+### Bảng theo lô (`sheet:theo-lo`)
+
+Dùng cho mẫu của khách tính tiền theo **từng lô giao** và cộng dồn từ đầu hợp đồng (Thacons: "Bảng xác định giá trị khối lượng" và "Bảng tổng hợp khối lượng"). Một mẫu có bao nhiêu sheet `sheet:theo-lo` cũng được. Cần nhập trước ở hợp đồng: **khối lượng theo hợp đồng** từng mã và **số ngày tính giá trị hợp đồng**.
+
+Dấu ở cột Z, **liền nhau, đúng thứ tự**:
+
+| Dấu | Dòng |
+|---|---|
+| `section:thiet-bi` | Tiêu đề "I. Thuê giáo…" (giữ nguyên, không đặt công thức) |
+| `lo:mat-hang` | Dòng của mỗi mặt hàng: STT, tên, khối lượng theo hợp đồng, tổng các lô |
+| `lo:dong` | Mỗi lô giao một dòng; hàng trả thêm một dòng dưới lô bị trừ ("- Trả 16/11 (TL-03)") |
+| `section:van-chuyen` | Tiêu đề "II. Vận chuyển" |
+| `lo:van-chuyen` | Mỗi loại xe một dòng |
+| `total:truoc-thue`, `total:vat`, `total:sau-thue` | 3 dòng tổng: có đủ cả 3 hoặc không có dòng nào (bảng khối lượng không có) |
+
+Ô dữ liệu (mỗi ô đứng một mình):
+
+- **Dòng mặt hàng:** `{{tb.stt}}`, `{{tb.ten}}`, `{{tb.dvt}}`, `{{tb.don_gia}}`; theo hợp đồng `{{hd.so_luong}}`, `{{hd.so_ngay}}`, `{{hd.gia_tri}}` (= số lượng × số ngày × đơn giá); tổng các lô `{{mh.sl_truoc}}`, `{{mh.sl_ky_nay}}`, `{{mh.sl_luy_ke}}`, `{{mh.tien_truoc}}`, `{{mh.tien_ky_nay}}`, `{{mh.tien_luy_ke}}`. Cột tiền của dòng mặt hàng được ghi bằng công thức SUBTOTAL các dòng lô bên dưới.
+- **Dòng lô:** `{{lo.ten}}`, `{{tb.dvt}}`, `{{tb.don_gia}}`, `{{lo.ghi_chu}}`; số lượng và số ngày `{{lo.sl_truoc}}` / `{{lo.ngay_truoc}}` (đến hết kỳ trước), `{{lo.sl_ky_nay}}` / `{{lo.ngay_ky_nay}}` (kỳ này; dòng trả: số âm), `{{lo.sl_luy_ke}}` / `{{lo.ngay_luy_ke}}` (đến hết kỳ này); thành tiền `{{lo.tien_truoc}}`, `{{lo.tien_ky_nay}}`, `{{lo.tien_luy_ke}}`.
+- **Dòng vận chuyển:** các ô `{{vc.…}}` ở bảng trên, thêm `{{vc.chuyen_truoc}}`, `{{vc.tien_truoc}}`, `{{vc.tien_luy_ke}}`.
+- **Dòng tổng:** hệ thống ghi SUBTOTAL của cột tiền, thuế = ROUND(tổng × VAT), sau thuế = tổng + thuế, vào đúng các cột tiền đã dùng ở dòng mặt hàng.
+
+Lưu ý:
+
+- Sheet khác muốn lấy số từ bảng này thì dùng ô dữ liệu (`{{ky_nay.truoc_thue}}`, `{{lk.truoc.sau_thue}}`…) hoặc công thức tìm theo chữ, ví dụ `INDEX('3-Xacdinh GT KLHT'!M:M,MATCH("Tổng cộng trước thuế",'3-Xacdinh GT KLHT'!A:A,0))`. Đừng trỏ thẳng tới ô cố định như `'3-Xacdinh GT KLHT'!M37`: bảng được dựng lại nên số dòng thay đổi theo số mặt hàng và số lô.
+- Công thức gõ sẵn trên dòng mẫu được chép y nguyên (không dời theo dòng), nên các dòng mẫu chỉ nên có ô `{{…}}` hoặc chữ cố định.
+- Mẫu Thacons (sinh từ file làm tay kỳ 02): `~/Downloads/Thacons/Mau-HSTT-Thacons-theo-lo.xlsx`.
 
 ## 6. Tải mẫu lên, kiểm tra, tải thử, gán cho hợp đồng
 

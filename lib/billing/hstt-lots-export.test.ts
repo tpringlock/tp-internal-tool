@@ -146,6 +146,25 @@ describe("sheet:theo-lo (A6 P3)", () => {
     expect(ws.getCell(`B${after + 2}`).value).toBe("ĐẠI DIỆN BÊN A");
   });
 
+  it("repeats a column placeholder used twice on a row; lot rows get the unit", async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await template(false)) as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("3-Xacdinh GT KLHT")!;
+    // Thacons' quantity sheet prints the "thực hiện" columns again as "đề nghị thanh toán".
+    ws.getCell("C12").value = "{{tb.dvt}}";
+    ws.getCell("R12").value = "{{lo.sl_truoc}}";
+    ws.getCell("S12").value = "{{lo.sl_luy_ke}}";
+    ws.getCell("R14").value = "{{vc.chuyen}}";
+    const tpl = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    expect((await validateTemplate(tpl)).errors).toEqual([]);
+    const out = await filled(tpl);
+    const lot = rowOf(out, "B", "Cây chống 2,5m") + 1;
+    expect(["C", "F", "R", "J", "S"].map((c) => out.getCell(`${c}${lot}`).value)).toEqual(["Cây", 260, 260, 260, 260]);
+    expect(out.getCell(`R${lot + 1}`).value).toBeNull();
+    const tr = rowOf(out, "B", "Xe thùng 15 tấn");
+    expect([out.getCell(`H${tr}`).value, out.getCell(`R${tr}`).value]).toEqual([1, 1]);
+  });
+
   it("a quantity table without totals; refused when the lots are not loaded", async () => {
     const ws = await filled(await template(false));
     expect(() => rowOf(ws, "B", "Tổng trước thuế")).toThrow();

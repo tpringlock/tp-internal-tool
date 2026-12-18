@@ -43,6 +43,7 @@ import {
 import {
   HsttTemplateError,
   cellText,
+  columnCopies,
   columnMap,
   eachMasterCell,
   inspectWorkbook,
@@ -272,9 +273,17 @@ function rowsOf(range: string): [number, number] {
 /**
  * Replace template rows [start, end] by `plan`, shifting everything below.
  * Single-row merges of a template row are repeated on every row cloned from
- * it; merges below the region move with it. Returns the row shift.
+ * it; merges below the region move with it. A column placeholder written in
+ * several columns of a template row gets the same value in each. Returns the
+ * row shift.
  */
 function rebuildRegion(ws: ExcelJS.Worksheet, start: number, end: number, plan: OutRow[]): number {
+  const copies = columnCopies(ws);
+  for (const p of plan) {
+    for (const [copy, first] of copies.get(p.tpl) ?? []) {
+      if (p.values && first in p.values) p.values[copy] = p.values[first];
+    }
+  }
   const printArea = ws.pageSetup.printArea ?? "";
   const printEnd = Number(/(\d+)$/.exec(printArea)?.[1] ?? 0);
   const maxRow = Math.max(ws.rowCount, printEnd);
@@ -765,6 +774,7 @@ function fillTheoLo(ws: ExcelJS.Worksheet, input: HsttInput, lots: HsttLots) {
           "lo.tien_ky_nay": base || null,
           "lo.tien_luy_ke": lot.truoc.amount + base,
           "lo.ghi_chu": lot.untracked ? "Tồn trước kỳ đầu tiên có số liệu" : null,
+          "tb.dvt": item.unit,
           "tb.don_gia": item.unitPrice,
         };
         values[col] = key in v ? v[key] : null;
@@ -780,6 +790,7 @@ function fillTheoLo(ws: ExcelJS.Worksheet, input: HsttInput, lots: HsttLots) {
             "lo.ngay_ky_nay": ret.days,
             "lo.tien_ky_nay": ret.amount,
             "lo.tien_luy_ke": ret.amount,
+            "tb.dvt": item.unit,
             "tb.don_gia": item.unitPrice,
           };
           rv[col] = key in v ? v[key] : null;

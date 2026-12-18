@@ -223,6 +223,26 @@ export function columnMap(ws: ExcelJS.Worksheet): Map<number, Map<string, string
 }
 
 /**
+ * Extra columns of a column placeholder used twice on one row (Thacons prints
+ * the "thực hiện" quantities again as "đề nghị thanh toán"): row -> [copy, first].
+ * columnMap keeps the first column; the copies get the same value.
+ */
+export function columnCopies(ws: ExcelJS.Worksheet): Map<number, [string, string][]> {
+  const map = columnMap(ws);
+  const out = new Map<number, [string, string][]>();
+  eachMasterCell(ws, (cell) => {
+    const text = cellText(cell.value)?.trim();
+    const whole = text ? /^\{\{([^{}]+)\}\}$/.exec(text) : null;
+    if (!whole) return;
+    const r = Number(cell.row);
+    const first = map.get(r)?.get(whole[1]);
+    const col = colOf(cell.address);
+    if (first && first !== col) out.set(r, [...(out.get(r) ?? []), [col, first]]);
+  });
+  return out;
+}
+
+/**
  * Column placeholders: alone in their cell, on a marked table row of their
  * family (tb on the equipment rows, vc on the transport row), and once a
  * sheet uses them: the first line row has some, and on Giá trị every amount
