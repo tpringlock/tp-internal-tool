@@ -80,8 +80,8 @@ disabling is ever needed again.
 ## Regenerating types (optional)
 
 `lib/db/types.ts` is hand-written to match these migrations. To regenerate from
-the live database instead:
+the live database (to compare only; do not commit the output):
 
 ```bash
-supabase gen types typescript --linked > lib/db/types.generated.ts
+supabase gen types typescript --linked > /tmp/types.generated.ts
 ```

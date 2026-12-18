@@ -9,6 +9,3 @@
 *.ico  binary
 *.xlsx binary
 *.pdf  binary
-
-# Old Supabase type dump saved as UTF-16 by PowerShell; not used, leave as is.
-lib/db/types.generated.ts -text

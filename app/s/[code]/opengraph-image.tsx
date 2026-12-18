@@ -15,8 +15,9 @@ export const alt = "Ringlock TP";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Files read at runtime; next.config.ts lists them in outputFileTracingIncludes.
-const file = (...p: string[]) => readFile(join(process.cwd(), ...p));
+// Files read at runtime; next.config.ts lists them in outputFileTracingIncludes,
+// so the dynamic path is kept out of Turbopack's file tracing.
+const file = (...p: string[]) => readFile(join(/*turbopackIgnore: true*/ process.cwd(), ...p));
 const dataUrl = (buf: Buffer, mime: string) => `data:${mime};base64,${buf.toString("base64")}`;
 
 /** At most ~3 lines at 44px in 608px; longer names end with "…". */
