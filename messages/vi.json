@@ -2019,6 +2019,7 @@
       "xncn": "Xác nhận công nợ",
       "gia-tri": "Đối chiếu giá trị",
       "khoi-luong": "Đối chiếu khối lượng",
+      "theo-lo": "Bảng theo lô",
       "chung": "Sheet chung (chỉ điền ô dữ liệu)"
     },
     "where": "Sheet {sheet}",

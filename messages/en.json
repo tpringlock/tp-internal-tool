@@ -2019,6 +2019,7 @@
       "xncn": "Debt confirmation",
       "gia-tri": "Value reconciliation",
       "khoi-luong": "Quantity reconciliation",
+      "theo-lo": "Lot table",
       "chung": "Common sheet (data cells only)"
     },
     "where": "Sheet {sheet}",
