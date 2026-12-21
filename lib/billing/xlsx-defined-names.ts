@@ -8,12 +8,16 @@
  * pruneDefinedNames drops the names no formula, data validation, conditional
  * format or kept name refers to. Print areas / print titles (_xlnm.*) and
  * every name in use stay, so the generated file computes and prints as
- * before. Kept free of ExcelJS / zip so it can be unit-tested.
+ * before. Names pointing at a sheet the workbook no longer has (a filter
+ * left on a renamed sheet) go too: Excel would offer to repair the file.
+ * Kept free of ExcelJS / zip so it can be unit-tested.
  */
 
 const DEFINED_NAME_RE = /<definedName\b([^>]*)>([\s\S]*?)<\/definedName>|<definedName\b[^>]*\/>/g;
 /** Formula text inside worksheet XML: cell formulas, data validations, conditional formats. */
 const FORMULA_RE = /<(f|formula|formula1|formula2)\b[^>]*>([\s\S]*?)<\/\1>/g;
+/** Sheet references of a formula: 'Quoted name'! or Plain!. */
+const SHEET_REF_RE = /'((?:[^']|'')+)'!|([^\s'!"(),;+\-*/^&=<>:{}[\]]+)!/g;
 /** A name token: letters (any script), digits, "_", ".", "\". */
 const TOKEN_RE = /[\p{L}_\\][\p{L}\p{N}_.\\]*/gu;
 
@@ -48,11 +52,20 @@ export interface PrunedNames {
  * Drop the defined names of `workbookXml` that nothing uses. `sheetXmls`:
  * every worksheet part, searched for formulas.
  */
+/** The sheets a defined name's formula refers to, lower-cased. */
+export function sheetRefs(formula: string): string[] {
+  return [...decodeXml(formula).matchAll(SHEET_REF_RE)].map((m) => (m[1]?.replace(/''/g, "'") ?? m[2]).toLowerCase());
+}
+
 export function pruneDefinedNames(workbookXml: string, sheetXmls: string[]): PrunedNames {
+  const sheets = new Set(
+    [...workbookXml.matchAll(/<sheet\b[^>]*\bname="([^"]*)"/g)].map((m) => decodeXml(m[1]).toLowerCase()),
+  );
   const defs = [...workbookXml.matchAll(DEFINED_NAME_RE)].map((m) => ({
     name: nameOf(m[1] ?? m[0]),
     value: m[2] ?? "",
   }));
+  const dangling = (value: string) => sheetRefs(value).some((ref) => !sheets.has(ref));
   if (defs.length === 0) return { xml: workbookXml, kept: 0, removed: 0 };
 
   const used = new Set<string>();
@@ -65,7 +78,7 @@ export function pruneDefinedNames(workbookXml: string, sheetXmls: string[]): Pru
   while (grew) {
     grew = false;
     defs.forEach((d, i) => {
-      if (keep.has(i)) return;
+      if (keep.has(i) || dangling(d.value)) return;
       const name = d.name?.toLowerCase() ?? "";
       if (!d.name || name.startsWith("_xlnm.") || used.has(name)) {
         keep.add(i);

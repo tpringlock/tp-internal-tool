@@ -50,6 +50,7 @@ import {
   quoteSheet,
   readMarkers,
   loadTemplateWorkbook,
+  tidyGeneratedFile,
   usesCumulative,
 } from "./hstt-template";
 import { addDays, daysInclusive } from "./dates";
@@ -208,11 +209,11 @@ function exemptNote(days: number, reason: string): string {
  * date note (A2) or, for a voucher the contract's day rule moved (A3), its
  * date on the voucher (column D holds the billed date: H = E - D + 1).
  */
-export function lineNote(l: RentLine, reason: string): string | null {
+export function lineNote(l: RentLine, reason: string, voucherDateShown = false): string | null {
   const notes = [
     l.excludedDays ? exemptNote(l.excludedDays, reason) : "",
     l.manualDate?.note.trim() ?? "",
-    !l.manualDate && l.dayRule && l.voucherDate
+    !voucherDateShown && !l.manualDate && l.dayRule && l.voucherDate
       ? `Phiếu ngày ${dmy(l.voucherDate)}, ${l.dayRule === "next-day-delivery" ? "không tính ngày giao" : "tính cả ngày trả"}`
       : "",
   ].filter(Boolean);
@@ -316,6 +317,15 @@ function rebuildRegion(ws: ExcelJS.Worksheet, start: number, end: number, plan: 
       ws.mergeCellsWithoutStyle(`${a}${r}:${b}${r}`);
     }
   });
+  // Data text in wrapping cells (notes, long names) gets the lines it needs.
+  const wrapped: WrappedCell[] = [];
+  plan.forEach((p, i) => {
+    for (const [col, value] of Object.entries(p.values ?? {})) {
+      const cell = ws.getCell(`${col}${start + i}`);
+      if (typeof value === "string" && value && cell.alignment?.wrapText) wrapped.push({ cell, minLines: 1 });
+    }
+  });
+  fitWrappedRows(ws, wrapped);
 
   if (printEnd) ws.pageSetup.printArea = printArea.replace(/\d+$/, String(printEnd + delta));
   // Pictures (logo, stamp) below the rebuilt rows move with them.
@@ -470,6 +480,10 @@ function mappedLineValues(
       case "tb.ngay_cuoi":
         v[col] = excelDate(l.endDate);
         break;
+      case "tb.ngay_chung_tu":
+        // The hand-made Thacons sheet shows the voucher's own date (29/08) and the billed days (27).
+        v[col] = excelDate(opening ? l.date : (l.voucherDate ?? l.date));
+        break;
       case "tb.so_phieu":
         v[col] = opening ? null : l.ref || null;
         break;
@@ -507,7 +521,7 @@ function mappedLineValues(
         break;
       }
       case "tb.ghi_chu":
-        v[col] = lineNote(l, reason);
+        v[col] = lineNote(l, reason, at("tb.ngay_chung_tu") !== undefined);
         break;
       default:
         v[col] = null;
@@ -548,9 +562,22 @@ function mappedCongValues(
   return v;
 }
 
-/** Trips billed before this period: the typed "lũy kế" minus this period's trips. */
+/** This period's billed trips (none while a vehicle is charged at the end of the term). */
+const tripsNow = (t: HsttTransport) => (transportAmount(t) === null ? 0 : (t.trips ?? 0));
+
+/**
+ * Trips billed before this period: the typed "lũy kế" minus this period's
+ * trips, or else the trips of the confirmed web periods before it.
+ */
 const tripsBefore = (t: HsttTransport) =>
-  t.cumulativeTrips === null ? 0 : Math.max(0, t.cumulativeTrips - (transportAmount(t) === null ? 0 : (t.trips ?? 0)));
+  t.cumulativeTrips === null ? (t.previousTrips ?? 0) : Math.max(0, t.cumulativeTrips - tripsNow(t));
+
+/** "Lũy kế" trips: the typed figure, or else earlier periods + this one (blank when there are none). */
+export function tripsToDate(t: HsttTransport): number | null {
+  if (t.cumulativeTrips !== null) return t.cumulativeTrips;
+  if (t.trips === null && !t.previousTrips) return null;
+  return (t.previousTrips ?? 0) + tripsNow(t);
+}
 
 function mappedTransportValues(cols: RowCols, t: HsttTransport, idx: number, r: number): Values {
   const amount = transportAmount(t);
@@ -570,7 +597,7 @@ function mappedTransportValues(cols: RowCols, t: HsttTransport, idx: number, r: 
         v[col] = t.trips;
         break;
       case "vc.chuyen_luy_ke":
-        v[col] = t.cumulativeTrips;
+        v[col] = tripsToDate(t);
         break;
       case "vc.don_gia":
         v[col] = t.unitPrice;
@@ -1110,6 +1137,43 @@ function fitWrappedRows(ws: ExcelJS.Worksheet, wrapped: WrappedCell[]) {
   }
 }
 
+/**
+ * The "from" date written as {{ky.tu_truoc}}: the end of the previous period
+ * ("từ 25/09 đến 25/10"), except in the first payment period, which runs from
+ * the first delivery (Thacons kỳ 01: "từ 29/08/2026", voucher date).
+ */
+export function periodStartLabel(input: Pick<HsttInput, "period" | "items" | "cumulative">): IsoDate {
+  if (input.cumulative?.periodNo === 1) {
+    const first = input.items
+      .flatMap((i) => i.lines)
+      .filter((l) => l.kind === "phat-sinh" && l.qty > 0)
+      .map((l) => l.voucherDate ?? l.date)
+      .sort()[0];
+    if (first) return first;
+  }
+  return addDays(input.period.from, -1);
+}
+
+/**
+ * Forget the results the template saved with its formulas (the sample
+ * period's figures). Excel recomputes on open (fullCalcOnLoad), but previews
+ * that do not compute (phone, Zalo, Quick Look) would show the sample's
+ * "Kỳ 02" and amounts; a blank there is better than a wrong figure. Formulas
+ * the export writes later carry their own result.
+ */
+function dropCachedResults(ws: ExcelJS.Worksheet) {
+  ws.eachRow({ includeEmpty: false }, (row) =>
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      const v = cell.value;
+      if (v && typeof v === "object" && "result" in v && ("formula" in v || "sharedFormula" in v)) {
+        const { result: _result, ...rest } = v as ExcelJS.CellFormulaValue;
+        void _result;
+        cell.value = rest as ExcelJS.CellValue;
+      }
+    }),
+  );
+}
+
 /** Start the print area at the first row whose column A is `text`. */
 function printFromRow(ws: ExcelJS.Worksheet, text: string) {
   let start = 0;
@@ -1148,6 +1212,7 @@ export async function buildHstt(
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
   for (const ws of guides) wb.removeWorksheet(ws.id);
+  for (const ws of wb.worksheets) dropCachedResults(ws);
   const range = input.month === null;
   if (range) {
     // Outside the debt chain: no debt statement at all.
@@ -1224,7 +1289,7 @@ export async function buildHstt(
     "cn.bang_chu": amountInWords(closing),
     "dntt.bang_chu": amountInWords(totals.afterTax),
     "ky.so": input.cumulative ? String(input.cumulative.periodNo).padStart(2, "0") : "",
-    "ky.tu_truoc": dmy(addDays(input.period.from, -1)),
+    "ky.tu_truoc": dmy(periodStartLabel(input)),
   };
   // Without a Giá trị sheet the amounts are plain numbers instead of references.
   const giaTriRef = (row: "before" | "vat" | "after", result: number): ExcelJS.CellValue =>
@@ -1310,9 +1375,9 @@ export async function buildHstt(
   }
   wb.calcProperties = { ...wb.calcProperties, fullCalcOnLoad: true };
 
-  const out = await wb.xlsx.writeBuffer();
+  const out = await tidyGeneratedFile(Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer), template);
   return {
-    buffer: Buffer.from(out as ArrayBuffer),
+    buffer: out,
     totals,
     closingDebt: range ? null : closing,
     fileName: hsttFileName(input.month, input.customer.ten_rut_gon || input.customer.ten_in_hoa, input.period),

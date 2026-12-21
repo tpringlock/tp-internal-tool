@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  advancesUpTo,
   confirmedDebts,
   confirmedValues,
   hsttMissing,
@@ -7,9 +8,45 @@ import {
   openingDebtInfo,
   parseMoney,
   periodEditBlock,
+  previousTripsByPrice,
   type HsttContextData,
 } from "./hstt-data";
 import type { BillingTransportPrice } from "@/lib/db/types";
+
+describe("advancesUpTo", () => {
+  it("keeps the advances paid by the end of the period (Thacons: 76M of 08/10 is not in kỳ 01)", () => {
+    const adv = [
+      { amount: 40_000_000, paid_on: "2026-08-28" },
+      { amount: 76_000_000, paid_on: "2026-10-08" },
+      { amount: 1, paid_on: null },
+    ];
+    expect(advancesUpTo(adv, "2026-09-25").map((a) => a.amount)).toEqual([40_000_000, 1]);
+    expect(advancesUpTo(adv, "2026-10-25").map((a) => a.amount)).toEqual([40_000_000, 76_000_000, 1]);
+  });
+});
+
+describe("previousTripsByPrice", () => {
+  it("adds the trips of confirmed web periods before this one", () => {
+    const trips = previousTripsByPrice({
+      periodFrom: "2026-10-26",
+      handMadeUntil: "2026-08",
+      confirmed: [
+        { period_month: "2026-08", period_from: "2026-07-26" },
+        { period_month: "2026-09", period_from: "2026-08-26" },
+        { period_month: "2026-10", period_from: "2026-09-26" },
+        { period_month: "2026-11", period_from: "2026-10-26" },
+      ],
+      inputs: [
+        { period_from: "2026-07-26", transport: [{ transport_price_id: "xe", trips: 5 }] }, // hand-made month
+        { period_from: "2026-08-26", transport: [{ transport_price_id: "xe", trips: 1 }] },
+        { period_from: "2026-09-26", transport: [{ transport_price_id: "xe", trips: 2 }, { transport_price_id: "cau", trips: null }] },
+        { period_from: "2026-10-26", transport: [{ transport_price_id: "xe", trips: 9 }] }, // this period
+        { period_from: "2026-06-26", transport: [{ transport_price_id: "xe", trips: 7 }] }, // not confirmed
+      ],
+    });
+    expect(Object.fromEntries(trips)).toEqual({ xe: 3, cau: 0 });
+  });
+});
 
 describe("parseMoney", () => {
   it("reads Vietnamese-formatted amounts", () => {
@@ -76,6 +113,14 @@ describe("hsttTransportRows", () => {
     expect(rows.map((r) => [r.priceId, r.name, r.trips, r.cumulativeTrips, r.unitPrice])).toEqual([
       ["p1", "Vận chuyển xe sơ mi 30 tấn", 4, 68, 5_000_000],
       ["p2", "Xe thùng 15 tấn", null, null, 4_500_000],
+    ]);
+  });
+
+  it("carries the trips of earlier periods", () => {
+    const rows = hsttTransportRows(prices, [], new Map([["p2", 3]]));
+    expect(rows.map((r) => [r.priceId, r.previousTrips])).toEqual([
+      ["p1", 0],
+      ["p2", 3],
     ]);
   });
 
