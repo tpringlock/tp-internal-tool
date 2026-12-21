@@ -90,6 +90,7 @@ export interface HsttTransportRow extends HsttTransport {
 export function hsttTransportRows(
   prices: readonly BillingTransportPrice[],
   saved: readonly SavedPeriodTransport[],
+  previousTrips: ReadonlyMap<string, number> = new Map(),
 ): HsttTransportRow[] {
   const byPrice = new Map(saved.map((s) => [s.transport_price_id, s]));
   return [...prices]
@@ -104,10 +105,38 @@ export function hsttTransportRows(
         unitPrice: s ? s.unit_price : p.unit_price,
         trips: s?.trips ?? null,
         cumulativeTrips: s?.cumulative_trips ?? null,
+        previousTrips: previousTrips.get(p.id) ?? 0,
         chargeMode: s?.charge_mode ?? "now",
         note: s?.note ?? "",
       };
     });
+}
+
+/**
+ * Trips per vehicle (transport price id) of the confirmed billing periods
+ * before `periodFrom`, hand-made months (<= handMadeUntil) left out.
+ */
+export function previousTripsByPrice(p: {
+  periodFrom: string;
+  handMadeUntil: string | null;
+  confirmed: readonly { period_month: string | null; period_from: string }[];
+  inputs: readonly {
+    period_from: string;
+    transport: readonly Pick<SavedPeriodTransport, "transport_price_id" | "trips">[];
+  }[];
+}): Map<string, number> {
+  const counted = new Set(
+    p.confirmed
+      .filter((c) => c.period_month && c.period_from < p.periodFrom)
+      .filter((c) => !p.handMadeUntil || c.period_month! > p.handMadeUntil)
+      .map((c) => c.period_from),
+  );
+  const out = new Map<string, number>();
+  for (const i of p.inputs) {
+    if (!counted.has(i.period_from)) continue;
+    for (const t of i.transport) out.set(t.transport_price_id, (out.get(t.transport_price_id) ?? 0) + (t.trips ?? 0));
+  }
+  return out;
 }
 
 interface ConfirmedCalcsInput {
@@ -167,6 +196,16 @@ export function confirmedValues(p: ConfirmedCalcsInput): ConfirmedPeriodValue[] 
     beforeTax: totals.beforeTax,
     afterTax: totals.afterTax,
   }));
+}
+
+/**
+ * The contract's advances an HSTT may show: those paid by the end of its
+ * period (an undated advance always counts). A tranche paid later belongs to
+ * a later HSTT (Thacons: 40.000.000 on 28/08 for kỳ 01, 76.000.000 on 08/10
+ * from kỳ 02 on).
+ */
+export function advancesUpTo<T extends { paid_on: string | null }>(advances: readonly T[], periodTo: string): T[] {
+  return advances.filter((a) => a.paid_on === null || a.paid_on <= periodTo);
 }
 
 export type OpeningDebtSource =

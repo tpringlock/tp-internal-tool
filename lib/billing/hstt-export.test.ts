@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { addRangeNote, buildHstt, canCuText, estimateLines, hsttFileName, lineNote, type HsttInput } from "./hstt-export";
+import {
+  addRangeNote,
+  buildHstt,
+  canCuText,
+  estimateLines,
+  hsttFileName,
+  lineNote,
+  periodStartLabel,
+  tripsToDate,
+  type HsttInput,
+} from "./hstt-export";
 import { RANGE_NOTE } from "./hstt-text";
 import type { RentItemResult, RentLine } from "./types";
 
@@ -496,6 +506,48 @@ describe("lineNote (column K)", () => {
     expect(lineNote({ ...line, qty: -2, date: "2026-11-19", voucherDate: "2026-11-18", dayRule: "count-return-day" }, "")).toBe(
       "Phiếu ngày 18/11/2026, tính cả ngày trả",
     );
+  });
+
+  it("leaves the voucher date out when the template prints it in a column", () => {
+    expect(lineNote({ ...line, voucherDate: "2026-11-03", dayRule: "next-day-delivery" }, "", true)).toBeNull();
+    expect(lineNote({ ...line, excludedDays: 1, voucherDate: "2026-11-03", dayRule: "next-day-delivery" }, "Tết", true)).toBe(
+      "Đã giảm 1 ngày nghỉ Tết",
+    );
+  });
+});
+
+describe("periodStartLabel ({{ky.tu_truoc}})", () => {
+  const line = (over: Partial<RentLine>): RentLine => ({
+    kind: "phat-sinh", date: "2026-08-30", endDate: "2026-09-25", openingQty: null, qty: 1, days: 27,
+    excludedDays: 0, unitPrice: 1, amount: 27, ref: "", explain: "", ...over,
+  });
+  const items = [
+    { name: "a", unit: "Cây", unitPrice: 1, closingQty: 1, amount: 0, lines: [line({ date: "2026-09-02" })] },
+    { name: "b", unit: "Cây", unitPrice: 1, closingQty: 1, amount: 0, lines: [line({ voucherDate: "2026-08-29" })] },
+  ];
+  const period = { from: "2026-08-26", to: "2026-09-25" };
+
+  it("starts kỳ 01 on the first delivery, as on the voucher (Thacons: 29/08)", () => {
+    expect(periodStartLabel({ period, items, cumulative: { periodNo: 1, previous: { beforeTax: 0, afterTax: 0 } } })).toBe("2026-08-29");
+  });
+
+  it("is the end of the previous period otherwise", () => {
+    expect(periodStartLabel({ period, items, cumulative: { periodNo: 2, previous: { beforeTax: 0, afterTax: 0 } } })).toBe("2026-08-25");
+    expect(periodStartLabel({ period, items, cumulative: null })).toBe("2026-08-25");
+    expect(periodStartLabel({ period, items: [], cumulative: { periodNo: 1, previous: { beforeTax: 0, afterTax: 0 } } })).toBe(
+      "2026-08-25",
+    );
+  });
+});
+
+describe("tripsToDate (lũy kế chuyến)", () => {
+  const t = { name: "Xe", unit: "Chuyến", unitPrice: 5, trips: 1, cumulativeTrips: null, chargeMode: "now" as const, note: "" };
+  it("uses the typed figure, else earlier periods + this one", () => {
+    expect(tripsToDate({ ...t, cumulativeTrips: 7 })).toBe(7);
+    expect(tripsToDate(t)).toBe(1);
+    expect(tripsToDate({ ...t, previousTrips: 2 })).toBe(3);
+    expect(tripsToDate({ ...t, previousTrips: 2, chargeMode: "end_of_term" })).toBe(2);
+    expect(tripsToDate({ ...t, trips: null })).toBeNull();
   });
 });
 

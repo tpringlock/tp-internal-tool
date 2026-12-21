@@ -176,4 +176,25 @@ describe("sheet:theo-lo (A6 P3)", () => {
     await wb.xlsx.load(range.buffer as unknown as ArrayBuffer);
     expect(wb.getWorksheet("3-Xacdinh GT KLHT")).toBeUndefined();
   });
+
+  it("fills earlier trips when lũy kế is empty, wraps long notes, forgets the sample's formula results", async () => {
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await template()) as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet("3-Xacdinh GT KLHT")!;
+    ws.getCell("A2").value = { formula: "TT!B9", result: "02" }; // the sample period, saved by Excel
+    ws.getCell("Q14").value = "{{vc.ghi_chu}}";
+    ws.getCell("Q14").alignment = { wrapText: true };
+    ws.getColumn("Q").width = 12;
+    const tpl = Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+    const note = "Xe thùng 15 tấn vận chuyển hàng ngày 29/8/2026";
+    const transport = [{ ...INPUT.transport[0], cumulativeTrips: null, previousTrips: 1, note }];
+    const out = await filled(tpl, { ...INPUT, transport });
+    const tr = rowOf(out, "B", "Xe thùng 15 tấn");
+    expect(["F", "H", "J", "N", "O", "P"].map((c) => result(out.getCell(`${c}${tr}`).value))).toEqual([
+      1, 1, 2, 5_500_000, 5_500_000, 11_000_000,
+    ]);
+    expect(out.getCell(`Q${tr}`).value).toBe(note);
+    expect(out.getRow(tr).height).toBeGreaterThanOrEqual(45);
+    expect(out.getCell("A2").value).toEqual({ formula: "TT!B9" });
+  });
 });

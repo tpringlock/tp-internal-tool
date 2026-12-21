@@ -10,6 +10,7 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import { pruneDefinedNames } from "./xlsx-defined-names";
+import { absolutePrintAreas, hasDefaultCustomHeight, sheetPaths, withoutDefaultCustomHeight } from "./xlsx-parts";
 import {
   COLUMN_KEYS,
   COMMON_ROLE,
@@ -491,6 +492,46 @@ async function withoutUnusedNames(buf: Buffer): Promise<Buffer> {
   if (pruned.removed === 0) return buf;
   zip.file("xl/workbook.xml", pruned.xml);
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function sheetParts(zip: JSZip): Promise<{ name: string; path: string }[]> {
+  const book = await zip.file("xl/workbook.xml")?.async("string");
+  const rels = await zip.file("xl/_rels/workbook.xml.rels")?.async("string");
+  return book && rels ? sheetPaths(book, rels) : [];
+}
+
+/**
+ * Undo what ExcelJS changes when it writes a generated file (xlsx-parts.ts):
+ * - print areas get absolute rows again;
+ * - a sheet the template left auto-fitting its rows gets that back (ExcelJS
+ *   marks every default row height as custom). Sheets are matched by name.
+ */
+export async function tidyGeneratedFile(generated: Buffer, template: Buffer | ArrayBuffer | Uint8Array): Promise<Buffer> {
+  const src = await JSZip.loadAsync(Buffer.isBuffer(template) ? template : Buffer.from(template as ArrayBuffer));
+  const autoFit = new Set<string>();
+  for (const { name, path } of await sheetParts(src)) {
+    const xml = await src.file(path)?.async("string");
+    if (xml !== undefined && !hasDefaultCustomHeight(xml)) autoFit.add(name);
+  }
+  const zip = await JSZip.loadAsync(generated);
+  let changed = false;
+  const book = await zip.file("xl/workbook.xml")?.async("string");
+  if (book !== undefined) {
+    const fixed = absolutePrintAreas(book);
+    if (fixed !== book) {
+      zip.file("xl/workbook.xml", fixed);
+      changed = true;
+    }
+  }
+  for (const { name, path } of await sheetParts(zip)) {
+    const file = zip.file(path);
+    if (!file || !autoFit.has(name)) continue;
+    const xml = await file.async("string");
+    if (!hasDefaultCustomHeight(xml)) continue;
+    zip.file(path, withoutDefaultCustomHeight(xml));
+    changed = true;
+  }
+  return changed ? zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) : generated;
 }
 
 /** Full check of an uploaded template file. Never throws. */

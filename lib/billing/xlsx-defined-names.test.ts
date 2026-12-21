@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import { loadTemplateWorkbook } from "./hstt-template";
-import { formulaTokens, pruneDefinedNames } from "./xlsx-defined-names";
+import { formulaTokens, pruneDefinedNames, sheetRefs } from "./xlsx-defined-names";
 
 const book = (names: string) =>
   `<workbook><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets><definedNames>${names}</definedNames><calcPr/></workbook>`;
@@ -11,6 +11,13 @@ const def = (name: string, value: string, extra = "") => `<definedName name="${n
 describe("formulaTokens", () => {
   it("leaves out string literals and quoted sheet names", () => {
     expect(formulaTokens(`SUM(DonGia)*'Bảng giá'!B2&amp;"TongTien"`)).toEqual(["sum", "dongia", "b2"]);
+  });
+});
+
+describe("sheetRefs", () => {
+  it("reads quoted and plain sheet references", () => {
+    expect(sheetRefs("&apos;Bảng giá&apos;!$B$2+TT!B6+'It''s'!A1")).toEqual(["bảng giá", "tt", "it's"]);
+    expect(sheetRefs("$S$1")).toEqual([]);
   });
 });
 
@@ -34,6 +41,16 @@ describe("pruneDefinedNames", () => {
     const xml = book(def("Tong", "Gia*SoLuong") + def("Gia", "$B$1") + def("SoLuong", "$C$1") + def("DanhSach", "$D$1:$D$9"));
     const sheet = '<dataValidations><dataValidation><formula1>DanhSach</formula1></dataValidation></dataValidations><f>Tong</f>';
     expect(pruneDefinedNames(xml, [sheet])).toMatchObject({ kept: 4, removed: 0 });
+  });
+
+  it("drops names pointing at a sheet the workbook no longer has (a renamed sheet's filter)", () => {
+    const xml = book(
+      def("_xlnm._FilterDatabase", "&apos;KL T10.26&apos;!$A$9:$H$33", ' localSheetId="0" hidden="1"') +
+        def("_xlnm.Print_Area", "'A'!$A$1:$K$40", ' localSheetId="0"'),
+    );
+    const r = pruneDefinedNames(xml, []);
+    expect(r).toMatchObject({ kept: 1, removed: 1 });
+    expect(r.xml).not.toContain("KL T10.26");
   });
 
   it("removes the container when no name is left, and leaves a clean file untouched", () => {

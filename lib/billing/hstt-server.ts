@@ -13,11 +13,13 @@ import type {
   Database,
 } from "@/lib/db/types";
 import {
+  advancesUpTo,
   confirmedDebts,
   confirmedValues,
   hsttMissing,
   hsttTransportRows,
   openingDebtInfo,
+  previousTripsByPrice,
   type HsttMissing,
   type HsttTransportRow,
   type OpeningDebtSource,
@@ -176,6 +178,14 @@ export async function loadHsttContext(
   const transport = hsttTransportRows(
     (prices ?? []).map((p) => ({ ...p, unit_price: Number(p.unit_price) })),
     saved,
+    range
+      ? new Map()
+      : previousTripsByPrice({
+          periodFrom: calc.period_from,
+          handMadeUntil: hstt?.opening_debt_month ?? null,
+          confirmed: confirmedCalcs ?? [],
+          inputs: (inputs ?? []).map((i) => ({ period_from: i.period_from, transport: transportBy.get(i.id) ?? [] })),
+        }),
   );
   const deductions = periodInput
     ? (deductionsBy.get(periodInput.id) ?? []).map((d) => ({ ...d, amount: Number(d.amount) }))
@@ -305,8 +315,8 @@ export function toHsttInput(ctx: HsttContext): HsttInput {
     transport: ctx.transport,
     deductions: ctx.deductions.map((d) => ({ label: d.label, amount: d.amount })),
     debt: {
-      advances: ctx.advances.map((a) => a.amount),
-      advanceDates: ctx.advances.map((a) => a.paid_on),
+      advances: advancesUpTo(ctx.advances, calc.period_to).map((a) => a.amount),
+      advanceDates: advancesUpTo(ctx.advances, calc.period_to).map((a) => a.paid_on),
       advancesNote: hstt.advances_note,
       opening: ctx.opening.value ?? 0,
       paid: periodInput ? Number(periodInput.paid_in_period) : 0,
