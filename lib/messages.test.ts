@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "next-intl";
 import vi from "@/messages/vi.json";
 import en from "@/messages/en.json";
+import { SHEET_ROLES } from "@/lib/billing/hstt-placeholders";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -14,6 +15,10 @@ function leaves(tree: Tree, prefix = ""): string[] {
 describe("messages", () => {
   it("vi and en have the same keys", () => {
     expect(leaves(en as Tree).sort()).toEqual(leaves(vi as Tree).sort());
+  });
+
+  it("every HSTT sheet role has a label on the templates page", () => {
+    expect(Object.keys(vi.HsttTemplates.roles)).toEqual(expect.arrayContaining([...SHEET_ROLES, "chung"]));
   });
 
   // Formats every billing message so an ICU syntax slip (unbalanced braces,

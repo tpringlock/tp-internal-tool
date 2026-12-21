@@ -7,7 +7,9 @@
  */
 import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import * as XLSX from "xlsx";
+import { pruneDefinedNames } from "./xlsx-defined-names";
 import {
   COLUMN_KEYS,
   COMMON_ROLE,
@@ -467,6 +469,30 @@ function report(size: number, sha256: string, sheets: TemplateSheetInfo[], issue
   return { ok: errors.length === 0, size, sha256, sheets, errors, warnings: issues.filter((i) => i.level === "warning") };
 }
 
+/**
+ * Load a template with ExcelJS, after dropping the defined names nothing
+ * uses (xlsx-defined-names.ts): ExcelJS expands every name into cells, and
+ * the leftovers of a hand-made customer file run a server out of memory.
+ * Every template read goes through here (check, editable copy, buildHstt).
+ */
+export async function loadTemplateWorkbook(input: Buffer | ArrayBuffer | Uint8Array): Promise<ExcelJS.Workbook> {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input as ArrayBuffer);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await withoutUnusedNames(buf)) as unknown as ArrayBuffer);
+  return wb;
+}
+
+async function withoutUnusedNames(buf: Buffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(buf);
+  const book = zip.file("xl/workbook.xml");
+  if (!book) return buf;
+  const sheets = await Promise.all(zip.file(/^xl\/worksheets\/[^/]+\.xml$/).map((f) => f.async("string")));
+  const pruned = pruneDefinedNames(await book.async("string"), sheets);
+  if (pruned.removed === 0) return buf;
+  zip.file("xl/workbook.xml", pruned.xml);
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
 /** Full check of an uploaded template file. Never throws. */
 export async function validateTemplate(input: Buffer | ArrayBuffer | Uint8Array): Promise<TemplateReport> {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input as ArrayBuffer);
@@ -481,9 +507,9 @@ export async function validateTemplate(input: Buffer | ArrayBuffer | Uint8Array)
   const issues = packageIssues(files);
   if (issues.some((i) => i.code === "macro")) return report(buf.length, sha256, [], issues);
 
-  const wb = new ExcelJS.Workbook();
+  let wb: ExcelJS.Workbook;
   try {
-    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    wb = await loadTemplateWorkbook(buf);
   } catch {
     return report(buf.length, sha256, [], [...issues, { level: "error", code: "notXlsx" }]);
   }
@@ -522,9 +548,7 @@ export function usesCumulative(wb: ExcelJS.Workbook): boolean {
  * out of generated files) listing the convention and every placeholder.
  */
 export async function buildEditableTemplate(standard: Buffer | ArrayBuffer | Uint8Array): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const buf = Buffer.isBuffer(standard) ? standard : Buffer.from(standard as ArrayBuffer);
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  const wb = await loadTemplateWorkbook(standard);
   const { roles } = inspectWorkbook(wb);
   for (const ws of roles.values()) {
     const col = ws.getColumn(MARKER_COLUMN);

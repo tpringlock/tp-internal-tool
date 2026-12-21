@@ -49,6 +49,7 @@ import {
   inspectWorkbook,
   quoteSheet,
   readMarkers,
+  loadTemplateWorkbook,
   usesCumulative,
 } from "./hstt-template";
 import { addDays, daysInclusive } from "./dates";
@@ -1142,9 +1143,7 @@ export async function buildHstt(
   });
   const closing = closingDebt({ opening: input.debt.opening, incurred: totals.afterTax, paid: input.debt.paid });
 
-  const wb = new ExcelJS.Workbook();
-  const buf = Buffer.isBuffer(template) ? template : Buffer.from(template as ArrayBuffer);
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  const wb = await loadTemplateWorkbook(template);
   const { roles, common, lotSheets, guides, issues } = inspectWorkbook(wb);
   const errors = issues.filter((i) => i.level === "error");
   if (errors.length) throw new HsttTemplateError(errors);
