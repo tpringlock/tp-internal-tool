@@ -3,10 +3,16 @@ import { getTranslations } from "next-intl/server";
 import { requireBillingViewer } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
-import { HsttCumulativeMissingError, HsttDebtFormMissingError, buildHstt } from "@/lib/billing/hstt-export";
+import {
+  HsttCumulativeMissingError,
+  HsttDebtFormMissingError,
+  HsttLotsMissingError,
+  buildHstt,
+} from "@/lib/billing/hstt-export";
 import { DEFAULT_DEBT_FORM, parseDebtForm } from "@/lib/billing/hstt-placeholders";
 import { missingMessage } from "@/lib/billing/hstt-data";
 import { loadHsttContext, toHsttInput } from "@/lib/billing/hstt-server";
+import { loadLots } from "@/lib/billing/lots-server";
 import { HsttTemplateError } from "@/lib/billing/hstt-template";
 import { resolveHsttTemplate } from "@/lib/billing/hstt-templates-server";
 import { XLSX_MIME } from "@/lib/billing/server";
@@ -69,9 +75,27 @@ export async function GET(
   if ("error" in template) return text(tt("errTemplateFileMissing", { name: template.template.name }), 409);
 
   const input = toHsttInput(ctx);
+  const build = () => buildHstt(input, template.buffer, range ? {} : { debtForm });
   let result: Awaited<ReturnType<typeof buildHstt>>;
   try {
-    result = await buildHstt(input, template.buffer, range ? {} : { debtForm });
+    try {
+      result = await build();
+    } catch (e) {
+      // Only a template with a lot table (A6 P3) needs the earlier periods:
+      // read them (and the MISA files of the hand-made ones) on demand.
+      if (!(e instanceof HsttLotsMissingError)) throw e;
+      const lots = await loadLots(supabase, {
+        calc: ctx.calc,
+        handMadeUntil: ctx.hstt?.opening_debt_month ?? null,
+        contractRentDays: ctx.hstt?.contract_rent_days ?? null,
+        vatPercent: ctx.vatPercent,
+      });
+      if (!lots.ok) {
+        return text(tt("errLotsMissing", { name: template.template?.name ?? tt("standard"), reason: lots.error }), 409);
+      }
+      input.lots = lots.lots;
+      result = await build();
+    }
   } catch (e) {
     if (e instanceof HsttDebtFormMissingError) {
       return text(

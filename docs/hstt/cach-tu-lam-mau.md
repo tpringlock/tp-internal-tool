@@ -134,10 +134,10 @@ Gõ đúng chữ thường, không dấu cách. Danh sách đầy đủ kèm ví
 
 - **Kỳ thanh toán và lũy kế** (cho mẫu của khách như Thacons; ô số đứng một mình):
   - `{{ky.so}}` số kỳ thanh toán, 2 chữ số ("02"): số hóa đơn đã nhập ở "Lịch sử công nợ trước khi dùng web" + số tháng đã xác nhận trên web trước kỳ này + 1;
-  - `{{ky.tu_truoc}}` ngày cuối kỳ trước (khi khách ghi "từ ngày 25/09" thay vì 26/09);
+  - `{{ky.tu_truoc}}` ngày cuối kỳ trước (khi khách ghi "từ ngày 25/09" thay vì 26/09); riêng kỳ 01 là ngày giao đầu tiên theo phiếu (Thacons: "từ 29/08/2026");
   - `{{ky_nay.truoc_thue}}`, `{{ky_nay.vat}}`, `{{ky_nay.sau_thue}}` giá trị kỳ này;
   - `{{lk.truoc.truoc_thue}}`, `{{lk.truoc.sau_thue}}` lũy kế đến hết kỳ trước; `{{lk.ky_nay.truoc_thue}}`, `{{lk.ky_nay.sau_thue}}` lũy kế đến hết kỳ này;
-  - `{{dat_coc.tong}}` tổng đặt cọc / tạm ứng; `{{khau_tru.tong}}` tổng giảm trừ kỳ này.
+  - `{{dat_coc.tong}}` tổng đặt cọc / tạm ứng đã trả tới hết kỳ (khoản có ngày trả sau ngày cuối kỳ chưa tính); `{{khau_tru.tong}}` tổng giảm trừ kỳ này.
 
   Lũy kế = các hóa đơn làm tay trước khi dùng web (số trước thuế tính ngược = sau thuế ÷ (1 + VAT)) + các tháng đã **xác nhận** trên web. Tháng nào ở giữa chưa xác nhận thì không tải được HSTT dùng các ô này (hệ thống báo tháng còn thiếu). Bản tính theo khoảng ngày: các ô này để trống.
 
@@ -153,6 +153,7 @@ Dùng khi mẫu của khách xếp cột khác mẫu TP. Trên các dòng mẫu 
 | `{{tb.ten}}`, `{{tb.dvt}}` | dòng thiết bị, Cộng | Tên in, đơn vị tính |
 | `{{tb.loai}}` | dòng thiết bị | "Tồn đầu kỳ" / "Phát sinh tăng" / "Phát sinh giảm" |
 | `{{tb.ngay_phieu}}`, `{{tb.ngay_cuoi}}` | dòng thiết bị | Ngày nhận/trả trên phiếu, ngày tính thời gian |
+| `{{tb.ngay_chung_tu}}` | dòng thiết bị | Ngày ghi trên phiếu, kể cả khi hợp đồng không tính ngày giao (Thacons: phiếu 29/08, tính từ 30/08, in "29/08" và 27 ngày). Có cột này thì ghi chú không lặp lại "Phiếu ngày…" và cột số ngày ghi số, không ghi công thức |
 | `{{tb.so_phieu}}` | dòng thiết bị | Số phiếu MISA |
 | `{{tb.sl_dau_ky}}` | dòng thiết bị, Cộng | Tồn đầu kỳ |
 | `{{tb.sl}}` | dòng thiết bị, Cộng | Số lượng nhận (+) trả (−); dòng tồn đầu kỳ = tồn đầu kỳ; Cộng = tồn cuối kỳ |
@@ -161,12 +162,41 @@ Dùng khi mẫu của khách xếp cột khác mẫu TP. Trên các dòng mẫu 
 | `{{tb.so_ngay}}` | dòng thiết bị, Cộng | Số ngày thuê; dòng Cộng = số ngày của kỳ |
 | `{{tb.don_gia}}`, `{{tb.ghi_chu}}` | dòng thiết bị | Đơn giá, ghi chú (ngày nghỉ, ngày phiếu…) |
 | `{{tb.thanh_tien}}` | dòng mục I, dòng thiết bị, Cộng | Thành tiền (dòng mục I = tổng mục I) |
-| `{{vc.stt}}`, `{{vc.ten}}`, `{{vc.dvt}}`, `{{vc.chuyen}}`, `{{vc.chuyen_luy_ke}}`, `{{vc.don_gia}}`, `{{vc.thanh_tien}}`, `{{vc.ghi_chu}}` | dòng `row:van-chuyen` | Vận chuyển |
+| `{{vc.stt}}`, `{{vc.ten}}`, `{{vc.dvt}}`, `{{vc.chuyen}}`, `{{vc.chuyen_luy_ke}}`, `{{vc.don_gia}}`, `{{vc.thanh_tien}}`, `{{vc.ghi_chu}}` | dòng `row:van-chuyen` | Vận chuyển. Bảng theo lô: ô "Lũy kế" để trống ở Dữ liệu kỳ thì lũy kế = số chuyến các kỳ đã xác nhận trên web + kỳ này (kỳ làm tay không tính, phải gõ tay) |
 
 - "Dòng thiết bị" = dòng `row:dong-dau` và `row:dong-tiep`. Ô `tb.…` đặt trên dòng không có dấu, hoặc ô `vc.…` đặt trên dòng thiết bị, là lỗi.
 - Hệ thống vẫn ghi công thức như mẫu chuẩn khi đủ cột: thành tiền = đơn giá × số ngày × `tb.sl`; số ngày = ngày cuối − ngày phiếu + 1; dòng Cộng = tổng các dòng của mặt hàng.
 - **Biểu Giá trị** phải có `{{tb.thanh_tien}}` ở dòng `row:dong-dau`. Mọi tiền (thiết bị, vận chuyển, các dòng tổng, thuế, giảm trừ) ghi ở **cùng cột đó**; ô của cột đó ở dòng mục I và các dòng tổng không được nằm trong vùng gộp ô (ví dụ dòng tổng gộp A:H khi tiền ở cột I).
 - Bảng dùng cột tự chọn thì không tự gộp ô STT của mỗi mặt hàng như mẫu chuẩn.
+- Một ô dữ liệu được đặt **nhiều lần trên cùng một dòng** (ví dụ bảng khối lượng của Thacons lặp "Khối lượng thực hiện" sang "Khối lượng đề nghị thanh toán"): mọi ô đều được điền cùng một giá trị.
+
+### Bảng theo lô (`sheet:theo-lo`)
+
+Dùng cho mẫu của khách tính tiền theo **từng lô giao** và cộng dồn từ đầu hợp đồng (Thacons: "Bảng xác định giá trị khối lượng" và "Bảng tổng hợp khối lượng"). Một mẫu có bao nhiêu sheet `sheet:theo-lo` cũng được. Cần nhập trước ở hợp đồng: **khối lượng theo hợp đồng** từng mã và **số ngày tính giá trị hợp đồng**.
+
+Dấu ở cột Z, **liền nhau, đúng thứ tự**:
+
+| Dấu | Dòng |
+|---|---|
+| `section:thiet-bi` | Tiêu đề "I. Thuê giáo…" (giữ nguyên, không đặt công thức) |
+| `lo:mat-hang` | Dòng của mỗi mặt hàng: STT, tên, khối lượng theo hợp đồng, tổng các lô |
+| `lo:dong` | Mỗi lô giao một dòng; hàng trả thêm một dòng dưới lô bị trừ ("- Trả 16/11 (TL-03)") |
+| `section:van-chuyen` | Tiêu đề "II. Vận chuyển" |
+| `lo:van-chuyen` | Mỗi loại xe một dòng |
+| `total:truoc-thue`, `total:vat`, `total:sau-thue` | 3 dòng tổng: có đủ cả 3 hoặc không có dòng nào (bảng khối lượng không có) |
+
+Ô dữ liệu (mỗi ô đứng một mình):
+
+- **Dòng mặt hàng:** `{{tb.stt}}`, `{{tb.ten}}`, `{{tb.dvt}}`, `{{tb.don_gia}}`; theo hợp đồng `{{hd.so_luong}}`, `{{hd.so_ngay}}`, `{{hd.gia_tri}}` (= số lượng × số ngày × đơn giá); tổng các lô `{{mh.sl_truoc}}`, `{{mh.sl_ky_nay}}`, `{{mh.sl_luy_ke}}`, `{{mh.tien_truoc}}`, `{{mh.tien_ky_nay}}`, `{{mh.tien_luy_ke}}`. Cột tiền của dòng mặt hàng được ghi bằng công thức SUBTOTAL các dòng lô bên dưới.
+- **Dòng lô:** `{{lo.ten}}`, `{{tb.dvt}}`, `{{tb.don_gia}}`, `{{lo.ghi_chu}}`; số lượng và số ngày `{{lo.sl_truoc}}` / `{{lo.ngay_truoc}}` (đến hết kỳ trước), `{{lo.sl_ky_nay}}` / `{{lo.ngay_ky_nay}}` (kỳ này; dòng trả: số âm), `{{lo.sl_luy_ke}}` / `{{lo.ngay_luy_ke}}` (đến hết kỳ này); thành tiền `{{lo.tien_truoc}}`, `{{lo.tien_ky_nay}}`, `{{lo.tien_luy_ke}}`.
+- **Dòng vận chuyển:** các ô `{{vc.…}}` ở bảng trên, thêm `{{vc.chuyen_truoc}}`, `{{vc.tien_truoc}}`, `{{vc.tien_luy_ke}}`.
+- **Dòng tổng:** hệ thống ghi SUBTOTAL của cột tiền, thuế = ROUND(tổng × VAT), sau thuế = tổng + thuế, vào đúng các cột tiền đã dùng ở dòng mặt hàng.
+
+Lưu ý:
+
+- Sheet khác muốn lấy số từ bảng này thì dùng ô dữ liệu (`{{ky_nay.truoc_thue}}`, `{{lk.truoc.sau_thue}}`…) hoặc công thức tìm theo chữ, ví dụ `INDEX('3-Xacdinh GT KLHT'!M:M,MATCH("Tổng cộng trước thuế",'3-Xacdinh GT KLHT'!A:A,0))`. Đừng trỏ thẳng tới ô cố định như `'3-Xacdinh GT KLHT'!M37`: bảng được dựng lại nên số dòng thay đổi theo số mặt hàng và số lô.
+- Công thức gõ sẵn trên dòng mẫu được chép y nguyên (không dời theo dòng), nên các dòng mẫu chỉ nên có ô `{{…}}` hoặc chữ cố định.
+- Mẫu Thacons (sinh từ file làm tay kỳ 02): `~/Downloads/Thacons/Mau-HSTT-Thacons-theo-lo.xlsx`.
 
 ## 6. Tải mẫu lên, kiểm tra, tải thử, gán cho hợp đồng
 
@@ -185,3 +215,9 @@ Trang **Tính hóa đơn → Mẫu HSTT** (`/billing/templates`). Ai có quyền
 **Ngừng dùng / xóa.** Mẫu đang gán cho hợp đồng thì không ngừng dùng được: bỏ gán trước. Chỉ xóa được mẫu chưa gán và chưa từng dùng để tải HSTT (mẫu TEST); mẫu đã dùng thì chỉ ngừng dùng.
 
 **Truy vết.** Mỗi lần bấm Tải HSTT, hệ thống ghi lại hợp đồng, kỳ, mẫu và phiên bản (hoặc mẫu chuẩn), mã băm file mẫu, số tiền sau thuế, nợ cuối kỳ, người tải và thời gian, để biết file đã gửi khách sinh từ mẫu nào.
+
+## File sinh ra
+
+- Ô công thức không giữ số của file mẫu: Excel tự tính lại khi mở; phần xem trước không tính (điện thoại, Zalo) thấy ô trống chứ không thấy số của kỳ mẫu.
+- Ô có "Wrap text" trong bảng (ghi chú, tên dài) tự giãn dòng cho đủ chữ.
+- Sheet nào trong file mẫu để chiều cao dòng tự động thì file sinh ra cũng vậy; vùng in giữ đúng như file mẫu.

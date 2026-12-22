@@ -155,6 +155,37 @@ Mỗi bản tính lưu cách đã dùng (`date_basis` = `posting` cho mọi bả
 - Không xác nhận được, **không vào chuỗi công nợ** (nợ đầu kỳ / cuối kỳ chỉ đi theo các kỳ chuẩn).
 - Tiêu đề ghi "Từ ngày … đến ngày …", mỗi biểu có dòng "Bản theo khoảng ngày, không thay cho HSTT kỳ". Lượt tải ghi nhật ký loại `range` (0049).
 
+## 7c. Hóa đơn lệch công thức: trường hợp nào đúng, trường hợp nào linh hoạt
+
+Anh chốt ngày 16/12/2026: **mặc định tính theo công thức**. Khi hóa đơn làm tay lệch với công thức, phải xem lệch vì sao. Có hai loại:
+- **sai** thì sửa hóa đơn hoặc ghi chú lại;
+- **linh hoạt cho khách** thì làm lại được trên web bằng một ô sửa trực tiếp, không sửa công thức.
+
+`lib/billing/bill-gaps.ts` (`explainBillGap`) tìm trường hợp khớp. Cách tìm: khoản lệch trước thuế phải bằng đúng N "đơn vị", sai số ±1đ do lấy lại số trước thuế từ số sau thuế.
+
+| Trường hợp | Dấu hiệu (lệch trước thuế =) | Sửa trực tiếp ở đâu |
+|---|---|---|
+| Tồn đầu kỳ tính ít/nhiều N ngày | N × Σ(tồn đầu kỳ × đơn giá) | "Khoảng ngày không tính tiền" của bản tính (ví dụ bỏ ngày đầu kỳ) |
+| Một phiếu tính lệch N ngày | N × Σ(số lượng phiếu × đơn giá) | "Sửa tay ngày phiếu" (A2) |
+| Cả kỳ ngắn/dài hơn N ngày (nghỉ Tết, miễn ngày) | N × Σ(mọi dòng × đơn giá) | "Khoảng ngày không tính tiền" |
+| Thiếu/thừa N chuyến xe | N × đơn giá chuyến | Dữ liệu kỳ: số chuyến |
+| Đơn giá khác hợp đồng (xe thùng 5,5tr hay 6tr) | không tự nhận ra | Bảng giá / giá vận chuyển của hợp đồng |
+| Không khớp trường hợp nào (chiết khấu, quà) | còn lại | Giảm trừ sau thuế (mục 6), có lý do |
+
+**Thacons, đã kiểm (file làm tay đợt 1–2, sổ MISA):**
+- **HĐ 303, kỳ 01** (26/08→25/09): 16.351.870đ, **khớp công thức**. Thiết bị 9.640.620 (lô 29/08 tính 27 ngày vì Tính ngày giao = Không) + xe thùng 5.500.000 = 15.140.620 trước thuế.
+- **HĐ 329, kỳ 02** (26/09→25/10): 24.174.979đ. HSTT làm tay (và công thức) ra **24.560.604đ**, tức hóa đơn thấp hơn 385.625đ, trước thuế 357.060đ.
+  - 357.060đ = đúng **1 ngày của toàn bộ hàng tồn đầu kỳ**: 260×195 + 200×185 + 700×128 + 40×109 + 2000×81 + 200×67.
+  - Nghĩa là hóa đơn tính tồn đầu kỳ 29 ngày, còn HSTT tính 30 ngày (25/09→25/10). Lô 07/10 vẫn đủ 18 ngày.
+  - Theo công thức thì 30 ngày là đúng: kỳ 01 đã tính hết ngày 25/09, nên kỳ 02 có 30 ngày (26/09→25/10).
+  - Muốn làm lại đúng như hóa đơn thì bỏ 1 ngày đầu kỳ (26/09) bằng khoảng ngày không tính tiền. **Cần kế toán xác nhận** đây là bớt cho khách hay tính nhầm.
+- **HĐ 385, kỳ 03**: 102.933.850đ, chưa kiểm được. Còn 9 mã chưa có giá (VT0025–28, VT0035, VT0037, VT0042, VT0048, VT0053), và chưa có file làm tay kỳ 03.
+
+**Lũy kế dùng số nào:**
+- Lũy kế tiền (`{{lk.*}}`) lấy theo **hóa đơn** đã nhập ở lịch sử công nợ, vì đó là số khách đã nhận.
+- Bảng theo lô (A6 P3) tính lại kỳ làm tay từ file MISA theo **công thức**.
+- Nếu một kỳ làm tay là trường hợp linh hoạt (như HĐ 329), phần lô của kỳ đó cần cùng điều chỉnh để cột "kỳ trước" bằng hóa đơn. Điều chỉnh này lưu ở bảng kỳ làm tay của nháp 0057 (`billing_hand_periods`), xem `docs/thiet-ke-a6-mau-khach.md` mục 6.
+
 ## 8. BB đối chiếu công nợ và Giấy đề nghị thanh toán
 
 ```

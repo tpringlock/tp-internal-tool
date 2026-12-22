@@ -7,7 +7,10 @@
  */
 import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 import * as XLSX from "xlsx";
+import { pruneDefinedNames } from "./xlsx-defined-names";
+import { absolutePrintAreas, hasDefaultCustomHeight, sheetPaths, withoutDefaultCustomHeight } from "./xlsx-parts";
 import {
   COLUMN_KEYS,
   COMMON_ROLE,
@@ -27,7 +30,8 @@ import {
   ROLE_PREFIX,
   SHEET_ROLES,
   TRANSPORT_COLUMNS,
-  columnFamily,
+  columnAllowed,
+  MULTI_SHEET_ROLES,
   columnRowOf,
   parseRole,
   placeholderKeys,
@@ -149,6 +153,8 @@ export interface WorkbookRoles {
   roles: Map<SheetRole, ExcelJS.Worksheet>;
   /** "sheet:chung" sheets: placeholders only. */
   common: ExcelJS.Worksheet[];
+  /** "sheet:theo-lo" sheets (several allowed; `roles` holds the first). */
+  lotSheets: ExcelJS.Worksheet[];
   guides: ExcelJS.Worksheet[];
   sheets: TemplateSheetInfo[];
   issues: TemplateIssue[];
@@ -220,13 +226,33 @@ export function columnMap(ws: ExcelJS.Worksheet): Map<number, Map<string, string
 }
 
 /**
+ * Extra columns of a column placeholder used twice on one row (Thacons prints
+ * the "thực hiện" quantities again as "đề nghị thanh toán"): row -> [copy, first].
+ * columnMap keeps the first column; the copies get the same value.
+ */
+export function columnCopies(ws: ExcelJS.Worksheet): Map<number, [string, string][]> {
+  const map = columnMap(ws);
+  const out = new Map<number, [string, string][]>();
+  eachMasterCell(ws, (cell) => {
+    const text = cellText(cell.value)?.trim();
+    const whole = text ? /^\{\{([^{}]+)\}\}$/.exec(text) : null;
+    if (!whole) return;
+    const r = Number(cell.row);
+    const first = map.get(r)?.get(whole[1]);
+    const col = colOf(cell.address);
+    if (first && first !== col) out.set(r, [...(out.get(r) ?? []), [col, first]]);
+  });
+  return out;
+}
+
+/**
  * Column placeholders: alone in their cell, on a marked table row of their
  * family (tb on the equipment rows, vc on the transport row), and once a
  * sheet uses them: the first line row has some, and on Giá trị every amount
  * (equipment, transport, totals) is in one column, the one of {{tb.thanh_tien}}.
  */
 function checkColumns(ws: ExcelJS.Worksheet, role: SheetRole | null, issues: TemplateIssue[]) {
-  const table = role === "gia-tri" || role === "khoi-luong";
+  const table = role === "gia-tri" || role === "khoi-luong" || role === "theo-lo";
   const rowMarker = new Map<number, string>();
   if (table) for (const [m, rows] of readMarkers(ws)) for (const r of rows) rowMarker.set(r, m);
   let used = false;
@@ -241,11 +267,11 @@ function checkColumns(ws: ExcelJS.Worksheet, role: SheetRole | null, issues: Tem
       return;
     }
     const row = table ? columnRowOf(rowMarker.get(Number(cell.row))) : null;
-    if (!row || columnFamily(row) !== keys[0].split(".")[0]) {
+    if (!row || !columnAllowed(row, keys[0])) {
       issues.push({ level: "error", code: "columnWrongRow", ...at, values: { key: keys[0] } });
     } else used = true;
   });
-  if (!table || !used) return;
+  if (!table || !used || role === "theo-lo") return;
   const markers = readMarkers(ws);
   const map = columnMap(ws);
   const lineRow = markers.get("row:dong-dau")?.[0];
@@ -306,6 +332,15 @@ function checkMarkers(ws: ExcelJS.Worksheet, role: SheetRole, issues: TemplateIs
       });
     }
   }
+  // A lot table either has the three total rows or none (a quantity table).
+  if (role === "theo-lo") {
+    const totals = ROLE_OPTIONAL_MARKERS[role];
+    if (totals.some((m) => markers.has(m))) {
+      for (const m of totals.filter((x) => !markers.has(x))) {
+        issues.push({ level: "error", code: "missingMarker", sheet: ws.name, values: { marker: m } });
+      }
+    }
+  }
   const missing = required.filter((m) => !markers.has(m));
   for (const m of missing) issues.push({ level: "error", code: "missingMarker", sheet: ws.name, values: { marker: m } });
   if (missing.length) return;
@@ -341,6 +376,7 @@ function checkFormulas(ws: ExcelJS.Worksheet, names: Set<string>, issues: Templa
 export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
   const roles = new Map<SheetRole, ExcelJS.Worksheet>();
   const common: ExcelJS.Worksheet[] = [];
+  const lotSheets: ExcelJS.Worksheet[] = [];
   const guides: ExcelJS.Worksheet[] = [];
   const sheets: TemplateSheetInfo[] = [];
   const issues: TemplateIssue[] = [];
@@ -376,11 +412,12 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
     }
     sheets.push({ name: ws.name, role });
     const other = roles.get(role);
-    if (other) {
+    if (MULTI_SHEET_ROLES.has(role)) lotSheets.push(ws);
+    if (other && !MULTI_SHEET_ROLES.has(role)) {
       issues.push({ level: "error", code: "duplicateRole", sheet: ws.name, values: { role, other: other.name } });
       continue;
     }
-    roles.set(role, ws);
+    if (!other) roles.set(role, ws);
     const found = checkPlaceholders(ws, issues);
     checkMarkers(ws, role, issues);
     checkColumns(ws, role, issues);
@@ -389,7 +426,7 @@ export function inspectWorkbook(wb: ExcelJS.Workbook): WorkbookRoles {
     }
   }
   if (roles.size === 0) issues.push({ level: "error", code: "noRoleSheet" });
-  return { roles, common, guides, sheets, issues };
+  return { roles, common, lotSheets, guides, sheets, issues };
 }
 
 // ───────────── Package-level checks ─────────────
@@ -433,6 +470,70 @@ function report(size: number, sha256: string, sheets: TemplateSheetInfo[], issue
   return { ok: errors.length === 0, size, sha256, sheets, errors, warnings: issues.filter((i) => i.level === "warning") };
 }
 
+/**
+ * Load a template with ExcelJS, after dropping the defined names nothing
+ * uses (xlsx-defined-names.ts): ExcelJS expands every name into cells, and
+ * the leftovers of a hand-made customer file run a server out of memory.
+ * Every template read goes through here (check, editable copy, buildHstt).
+ */
+export async function loadTemplateWorkbook(input: Buffer | ArrayBuffer | Uint8Array): Promise<ExcelJS.Workbook> {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input as ArrayBuffer);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load((await withoutUnusedNames(buf)) as unknown as ArrayBuffer);
+  return wb;
+}
+
+async function withoutUnusedNames(buf: Buffer): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(buf);
+  const book = zip.file("xl/workbook.xml");
+  if (!book) return buf;
+  const sheets = await Promise.all(zip.file(/^xl\/worksheets\/[^/]+\.xml$/).map((f) => f.async("string")));
+  const pruned = pruneDefinedNames(await book.async("string"), sheets);
+  if (pruned.removed === 0) return buf;
+  zip.file("xl/workbook.xml", pruned.xml);
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function sheetParts(zip: JSZip): Promise<{ name: string; path: string }[]> {
+  const book = await zip.file("xl/workbook.xml")?.async("string");
+  const rels = await zip.file("xl/_rels/workbook.xml.rels")?.async("string");
+  return book && rels ? sheetPaths(book, rels) : [];
+}
+
+/**
+ * Undo what ExcelJS changes when it writes a generated file (xlsx-parts.ts):
+ * - print areas get absolute rows again;
+ * - a sheet the template left auto-fitting its rows gets that back (ExcelJS
+ *   marks every default row height as custom). Sheets are matched by name.
+ */
+export async function tidyGeneratedFile(generated: Buffer, template: Buffer | ArrayBuffer | Uint8Array): Promise<Buffer> {
+  const src = await JSZip.loadAsync(Buffer.isBuffer(template) ? template : Buffer.from(template as ArrayBuffer));
+  const autoFit = new Set<string>();
+  for (const { name, path } of await sheetParts(src)) {
+    const xml = await src.file(path)?.async("string");
+    if (xml !== undefined && !hasDefaultCustomHeight(xml)) autoFit.add(name);
+  }
+  const zip = await JSZip.loadAsync(generated);
+  let changed = false;
+  const book = await zip.file("xl/workbook.xml")?.async("string");
+  if (book !== undefined) {
+    const fixed = absolutePrintAreas(book);
+    if (fixed !== book) {
+      zip.file("xl/workbook.xml", fixed);
+      changed = true;
+    }
+  }
+  for (const { name, path } of await sheetParts(zip)) {
+    const file = zip.file(path);
+    if (!file || !autoFit.has(name)) continue;
+    const xml = await file.async("string");
+    if (!hasDefaultCustomHeight(xml)) continue;
+    zip.file(path, withoutDefaultCustomHeight(xml));
+    changed = true;
+  }
+  return changed ? zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }) : generated;
+}
+
 /** Full check of an uploaded template file. Never throws. */
 export async function validateTemplate(input: Buffer | ArrayBuffer | Uint8Array): Promise<TemplateReport> {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input as ArrayBuffer);
@@ -447,9 +548,9 @@ export async function validateTemplate(input: Buffer | ArrayBuffer | Uint8Array)
   const issues = packageIssues(files);
   if (issues.some((i) => i.code === "macro")) return report(buf.length, sha256, [], issues);
 
-  const wb = new ExcelJS.Workbook();
+  let wb: ExcelJS.Workbook;
   try {
-    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    wb = await loadTemplateWorkbook(buf);
   } catch {
     return report(buf.length, sha256, [], [...issues, { level: "error", code: "notXlsx" }]);
   }
@@ -467,6 +568,7 @@ const ROLE_SHORT: Record<SheetRole, string> = {
   xncn: "Xác nhận công nợ",
   "gia-tri": "Giá trị",
   "khoi-luong": "Khối lượng",
+  "theo-lo": "Theo lô",
 };
 
 /** Whether a template uses placeholders that need the cumulative figures. */
@@ -487,9 +589,7 @@ export function usesCumulative(wb: ExcelJS.Workbook): boolean {
  * out of generated files) listing the convention and every placeholder.
  */
 export async function buildEditableTemplate(standard: Buffer | ArrayBuffer | Uint8Array): Promise<Buffer> {
-  const wb = new ExcelJS.Workbook();
-  const buf = Buffer.isBuffer(standard) ? standard : Buffer.from(standard as ArrayBuffer);
-  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  const wb = await loadTemplateWorkbook(standard);
   const { roles } = inspectWorkbook(wb);
   for (const ws of roles.values()) {
     const col = ws.getColumn(MARKER_COLUMN);

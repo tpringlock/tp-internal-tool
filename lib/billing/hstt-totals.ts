@@ -18,6 +18,11 @@ export interface HsttTransport {
   trips: number | null;
   /** Column F ("lũy kế"). */
   cumulativeTrips: number | null;
+  /**
+   * Trips of the confirmed web periods before this one (lot tables use it
+   * when "lũy kế" is left empty). Hand-made periods are not in it.
+   */
+  previousTrips?: number;
   chargeMode: HsttChargeMode;
   note: string;
 }

@@ -16,7 +16,7 @@ export function shortShareUrl(origin: string, code: string): string {
 }
 
 /** Number of hero pictures in public/share-hero (hero-1.jpg … hero-N.jpg). */
-export const HERO_COUNT = 3;
+export const HERO_COUNT = 4;
 
 /** Hero picture of a link: always the same one for the same code. */
 export function heroIndex(code: string, count = HERO_COUNT): number {

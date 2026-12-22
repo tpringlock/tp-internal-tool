@@ -566,6 +566,15 @@ export const PAGE_TOURS: Tour[] = [
           "Each invoice and payment of the months kept by hand (up to the opening-debt month). The debt confirmation prints these lines instead of one total. Rows can be pasted from the hand-made statement (Date | Text | Amount). Saved only when invoices minus payments equal the opening debt exactly.",
         ),
       },
+      {
+        id: "quantities",
+        target: "hstt-quantities",
+        title: tx("Số lượng theo hợp đồng", "Contract quantities"),
+        body: tx(
+          "Số lượng từng mã trong hợp đồng và phụ lục, cùng số ngày tính giá trị hợp đồng. Chỉ mẫu HSTT có bảng theo lô (như Thacons) mới in các số này.",
+          "Quantity of each code in the contract and appendices, and the rent days of the contract value. Only HSTT templates with a lot table (like Thacons) print them.",
+        ),
+      },
     ],
   },
   {

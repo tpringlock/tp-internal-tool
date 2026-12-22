@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroIndex, isShareDays, isShortCode, shareStatus, sharedFileHref, shortShareUrl, telHref, websiteHref, zaloHref } from "./share-code";
+import { HERO_COUNT, heroIndex, isShareDays, isShortCode, shareStatus, sharedFileHref, shortShareUrl, telHref, websiteHref, zaloHref } from "./share-code";
 
 describe("isShortCode", () => {
   it("accepts 12 base62 characters", () => {
@@ -30,13 +30,13 @@ describe("heroIndex", () => {
       const i = heroIndex(c);
       expect(i).toBe(heroIndex(c));
       expect(i).toBeGreaterThanOrEqual(1);
-      expect(i).toBeLessThanOrEqual(3);
+      expect(i).toBeLessThanOrEqual(HERO_COUNT);
     }
   });
   it("uses every picture across codes", () => {
     const seen = new Set<number>();
     for (let n = 0; n < 50; n++) seen.add(heroIndex(`code${String(n).padStart(8, "0")}`));
-    expect([...seen].sort()).toEqual([1, 2, 3]);
+    expect([...seen].sort()).toEqual(Array.from({ length: HERO_COUNT }, (_, i) => i + 1));
   });
 });
 

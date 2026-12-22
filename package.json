@@ -15,19 +15,19 @@
     "billing:fingerprint": "node --env-file=.env.local scripts/billing-fingerprint.cjs"
   },
   "dependencies": {
-    "@hookform/resolvers": "^5.7.1",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.112.1",
     "clsx": "^2.1.1",
     "driver.js": "^1.9.0",
     "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
     "lucide-react": "^1.29.0",
     "next": "^16.4.6",
     "next-intl": "^4.13.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.84.0",
     "tailwind-merge": "^3.6.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -40,8 +40,7 @@
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^4.1.10",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "vitest": "^4.1.10"
   },
   "overrides": {
     "exceljs": {
