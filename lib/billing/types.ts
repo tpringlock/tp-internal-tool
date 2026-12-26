@@ -140,4 +140,9 @@ export interface RentResult {
    * not compared by billing-verify-recalc (they depend on the MISA catalog).
    */
   checks?: BillingAlert[];
+  /**
+   * Codes with stock or movements but no price row, billed at 0đ until the
+   * accountant prices them (withUnpricedCodes). Absent when every code has one.
+   */
+  unpricedCodes?: { maHang: string; tenHang: string }[];
 }

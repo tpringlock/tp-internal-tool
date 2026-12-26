@@ -94,6 +94,7 @@ HSTT **gộp nhiều mã MISA thành một dòng hiển thị** (cùng quy cách
 | Khóa giáo xoay D48 | CCDC272 (Cùm xoay) | 45 |
 | *(không tính tiền)* | PALLET, VT0094 (Pallet) | — |
 
+- **Mã chưa có đơn giá: tạm tính 0đ**, web liệt kê các mã đó để kế toán thêm giá rồi tính lại (chốt 26/12/2026).
 - **Đơn giá theo hợp đồng của từng khách/dự án**, và không đổi qua 9 kỳ của Việt Panel.
 - ⚠ **Đơn giá trong sheet `DATA ĐƠN GIÁ` của tool Excel là giả định**, như chính file ghi chú. Nếu dùng giá này thì kết quả sai: 2.5m là 195 thay vì 185, giằng 0.6m là 67 thay vì 43, pallet 50 thay vì 0... Hệ thống mới phải lấy đơn giá theo hợp đồng.
 - Tên, đơn vị tính (Cây/Cái) và cách gộp mã là **cấu hình theo hợp đồng**. Tên HSTT khác tên MISA ("Kích U" tương ứng "Kích đầu").

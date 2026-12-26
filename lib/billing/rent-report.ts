@@ -3,7 +3,7 @@ import { applyVoucherDates, computeRentWithDates, type VoucherOverride } from ".
 import type { DayRules } from "./day-rules";
 import { normalizeCode } from "./misa-parser";
 import { buildMisaCatalog } from "./misa-catalog";
-import { warningsForWarehouse } from "./ledger-checks";
+import { warningsForWarehouse, withUnpricedCodes } from "./ledger-checks";
 import { rangesForPeriod, type RangeRow } from "./periods";
 import type { ContractConfig, Ledger, Period, RentResult } from "./types";
 
@@ -131,7 +131,7 @@ export function computeReportProject(ledger: Ledger, c: ReportContract): RentRes
 /**
  * Calculate every contract over its period from one merged ledger (which
  * must cover all of them). A contract the engine refuses (warehouse not in
- * the file, code without a price, unusable price table…) is listed last with
+ * the file, unusable price table…) is listed last with
  * the engine's message: never silently left out of the total.
  */
 export function buildRentReport(
@@ -157,7 +157,9 @@ export function buildRentReport(
         kho: c.misaKho,
         dayRules: c.dayRules,
       }).ledger;
-      const split = computeRentFromLedger(dated, perCodeConfig(c.config!), c.period, rangesForPeriod(c.ranges, c.period));
+      // Codes without a price are 0đ lines here too, so their quantities still show.
+      const { config } = withUnpricedCodes(dated, c.config!, c.period);
+      const split = computeRentFromLedger(dated, perCodeConfig(config), c.period, rangesForPeriod(c.ranges, c.period));
       for (const it of split.items) {
         const m = catalog.items[it.name];
         let row = codes.get(it.name);

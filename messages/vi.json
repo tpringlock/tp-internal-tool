@@ -984,7 +984,6 @@
     "errContractNotFound": "Không tìm thấy hợp đồng.",
     "errNoItems": "Hợp đồng chưa có dòng đơn giá nào. Hãy khai báo đơn giá trước khi tính.",
     "errUploadNotFound": "Không tìm thấy một số file MISA đã chọn.",
-    "errUnknownCodes": "Kho {kho} có mã hàng chưa khai báo trong hợp đồng. Hãy thêm đơn giá hoặc đưa vào danh sách không tính tiền, rồi tính lại.",
     "errComputeFailed": "Không tính được tiền thuê.",
     "errSaveFailed": "Không lưu được, vui lòng thử lại.",
     "errAlreadyConfirmed": "Kỳ này đã có bản tính được xác nhận. Muốn thay thế, quản trị viên cần hủy bản đó trước.",
@@ -1263,7 +1262,8 @@
     "confirmWithChecks": "Còn {count} cảnh báo cần kiểm tra, vẫn xác nhận?",
     "precheckRunning": "Đang kiểm tra dữ liệu MISA của kỳ…",
     "precheckFailed": "Chưa kiểm tra trước được: {message}",
-    "precheckMissingPrice": "{count} mã chưa có đơn giá: bấm Tính sẽ dừng. Thêm giá (kể cả 0đ) trước khi tính.",
+    "precheckMissingPrice": "{count} mã chưa có đơn giá: vẫn tính được, các mã này tạm tính 0đ.",
+    "calcMissingPrice": "{count} mã chưa có đơn giá, đang tính 0đ. Thêm đơn giá rồi tính lại để đủ tiền.",
     "checksExpand": "Xem chi tiết",
     "checksCollapse": "Thu gọn",
     "checksWarningsShort": "Cảnh báo khi tính",
@@ -1955,7 +1955,7 @@
     },
     "rule": {
       "negative_stock": "tồn cuối ngày của (kho, mã) dưới 0 trong kỳ. Chia 2 nhóm: \"Âm mới trong kỳ\" (tồn đầu kỳ ≥ 0, bị âm do phiếu trong kỳ; ghi ngày âm đầu tiên, phiếu xuất ngày đó, tồn thấp nhất) và \"Âm sẵn từ đầu kỳ\" (tồn đầu kỳ đã < 0; ghi số dư đầu kỳ, thu gọn mặc định). Kho công ty được tách riêng.",
-      "missing_price": "kho của hợp đồng có mã có tồn hoặc phát sinh nhưng không có dòng đơn giá nào (kể cả 0đ): tính tiền sẽ dừng.",
+      "missing_price": "kho của hợp đồng có mã có tồn hoặc phát sinh nhưng không có dòng đơn giá nào: các mã này đang tính 0đ.",
       "no_contract": "kho có tồn hoặc phát sinh nhưng không có hợp đồng; bỏ qua kho công ty; hợp đồng giả định chỉ được tính khi bật công tắc giả định.",
       "not_in_misa": "mã kho của hợp đồng hoặc mã VT trong bảng giá không có trong file MISA nào đang dùng (thường do MISA đổi mã).",
       "name_mismatch": "tên VT / ĐVT trong bảng giá, hoặc tên kho của hợp đồng, khác MISA."

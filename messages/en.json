@@ -984,7 +984,6 @@
     "errContractNotFound": "Contract not found.",
     "errNoItems": "This contract has no price lines yet. Add prices before calculating.",
     "errUploadNotFound": "Some of the selected MISA files were not found.",
-    "errUnknownCodes": "Warehouse {kho} has item codes not declared in the contract. Add a price or mark them as not billed, then calculate again.",
     "errComputeFailed": "Could not calculate the rent.",
     "errSaveFailed": "Could not save, please try again.",
     "errAlreadyConfirmed": "This period already has a confirmed calculation. An admin must void it first to replace it.",
@@ -1263,7 +1262,8 @@
     "confirmWithChecks": "{count} warnings still to check, confirm anyway?",
     "precheckRunning": "Checking the period's MISA data…",
     "precheckFailed": "Could not check beforehand: {message}",
-    "precheckMissingPrice": "{count} codes have no price: Calculate will stop. Add a price (0 is fine) before calculating.",
+    "precheckMissingPrice": "{count} codes have no price: you can still calculate, they count as 0đ for now.",
+    "calcMissingPrice": "{count} codes have no price and count as 0đ. Add their prices, then calculate again.",
     "checksExpand": "Show details",
     "checksCollapse": "Collapse",
     "checksWarningsShort": "Calculation warnings",
@@ -1955,7 +1955,7 @@
     },
     "rule": {
       "negative_stock": "end-of-day balance of a (warehouse, code) below 0 in the period. Two groups: \"negative in period\" (opening ≥ 0, made negative by a voucher in the period; first negative day, that day's outgoing vouchers, lowest balance) and \"negative at start\" (opening already < 0; opening balance shown, collapsed by default). Company warehouses are grouped apart.",
-      "missing_price": "a contract's warehouse has a code with stock or movements but no price row (not even 0đ): calculating will stop.",
+      "missing_price": "a contract's warehouse has a code with stock or movements but no price row: it counts as 0đ.",
       "no_contract": "a warehouse with stock or movements but no contract; company warehouses skipped; demo contracts count only with the demo switch on.",
       "not_in_misa": "a contract's warehouse or a priced code in none of the active MISA files (usually renamed in MISA).",
       "name_mismatch": "item name / unit in the price table, or the contract's warehouse name, differs from MISA."

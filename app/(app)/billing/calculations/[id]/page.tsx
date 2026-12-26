@@ -37,6 +37,7 @@ import { RentItemCards, RentSummaryTable } from "../../rent-result-tables";
 import { dayRulesOf } from "@/lib/billing/day-rules";
 import { attentionCount } from "@/lib/billing/alert-list";
 import { CalcChecksPanel } from "../../calc-checks-panel";
+import { UnpricedNotice } from "../../unpriced-notice";
 
 export default async function CalculationPage({
   params,
@@ -305,6 +306,14 @@ export default async function CalculationPage({
 
       {!monthLabel && !isDemo && calc.status === "draft" && (
         <Alert tone="info">{t("rangeNotConfirmable")}</Alert>
+      )}
+
+      {result.unpricedCodes && result.unpricedCodes.length > 0 && (
+        <UnpricedNotice
+          codes={result.unpricedCodes}
+          message={t("calcMissingPrice", { count: result.unpricedCodes.length })}
+          contractId={canEdit ? calc.contract_id : undefined}
+        />
       )}
 
       {/* A5: what to look at before confirming (reminders, never blocking). */}

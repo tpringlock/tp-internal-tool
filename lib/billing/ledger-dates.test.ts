@@ -128,6 +128,54 @@ describe("applyVoucherDates / computeRentWithDates", () => {
   });
 });
 
+describe("codes without a price row", () => {
+  /** TVT-001 (priced) and TVT-002 (delivered on `date`, no price row). */
+  async function ledgerWithUnpriced(m: FakeMovement): Promise<Ledger> {
+    const wh: FakeWarehouse[] = [
+      {
+        kho: KHO,
+        name: "TEST",
+        items: [
+          { maHang: "TVT-001", tenHang: "Giáo (TEST)", dvt: "cây", opening: 10, movements: [] },
+          { maHang: "TVT-002", tenHang: "Kích (TEST)", dvt: "cái", opening: 0, movements: [m] },
+        ],
+      },
+    ];
+    const files = await Promise.all(
+      ["2026-10", "2026-11", "2026-12"].map(async (mo) => parseMisaLedger(await fakeMisaBuffer(buildFakeMisaMonth(mo, wh)))),
+    );
+    return mergeLedgers(files);
+  }
+
+  it("bills them at 0đ and says so, instead of stopping", async () => {
+    const ledger = await ledgerWithUnpriced({ date: "2026-11-05", soCt: "G1", nhap: 7 });
+    const r = computeRentWithDates(ledger, contract, PERIOD, { basis: "document" });
+    expect(r.totalAmount).toBe(10 * 31 * 100);
+    expect(r.items.map((i) => i.name)).toEqual(["Giáo (TEST)"]);
+    expect(r.unpricedCodes).toEqual([{ maHang: "TVT-002", tenHang: "Kích (TEST)" }]);
+    expect(r.warnings[0]).toBe("1 mã chưa có đơn giá, đang tính 0đ: TVT-002 (Kích (TEST)). Thêm đơn giá rồi tính lại.");
+    // The contract's own config is not touched.
+    expect(contract.excludedMaHang).toEqual([]);
+  });
+
+  it("says nothing about a code with a deliberate 0đ row, or once it has a price", async () => {
+    const ledger = await ledgerWithUnpriced({ date: "2026-11-05", soCt: "G1", nhap: 7 });
+    const free = computeRentWithDates(ledger, { ...contract, excludedMaHang: ["TVT-002"] }, PERIOD, { basis: "document" });
+    expect(free.unpricedCodes).toBeUndefined();
+    expect(free.warnings).toEqual([]);
+    const priced = { ...contract, items: [...contract.items, { name: "Kích (TEST)", unit: "cái", unitPrice: 50, maHang: ["TVT-002"] }] };
+    const r = computeRentWithDates(ledger, priced, PERIOD, { basis: "document" });
+    expect(r.unpricedCodes).toBeUndefined();
+    expect(r.totalAmount).toBe(10 * 31 * 100 + 7 * 21 * 50);
+  });
+
+  it("goes by the billing date: posted after the period but dated in it", async () => {
+    const ledger = await ledgerWithUnpriced({ date: "2026-12-03", docDate: "2026-11-24", soCt: "G9", nhap: 7 });
+    expect(computeRentWithDates(ledger, contract, PERIOD, { basis: "document" }).unpricedCodes).toHaveLength(1);
+    expect(computeRentWithDates(ledger, contract, PERIOD, { basis: "posting" }).unpricedCodes).toBeUndefined();
+  });
+});
+
 describe("day rule of the contract (A3)", () => {
   const NEXT = { from: "2026-11-26", to: "2026-12-25" }; // 30 days
   const rules = (countDeliveryDay: boolean, countReturnDay: boolean) => ({ countDeliveryDay, countReturnDay });
