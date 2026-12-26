@@ -71,6 +71,19 @@ describe("buildRentReport", async () => {
     expect(report.codes.reduce((s, r) => s + r.amount, 0)).toBeCloseTo(report.total, 4);
   });
 
+  it("a code without a price counts as 0đ, keeps its quantities and is reported", () => {
+    const full = buildRentReport(ledger, [asReport(vietpanelSenci)]);
+    const [dropped] = vietpanelSenci.items.filter((i) => i.maHang.includes("VT0008"));
+    const partial = { ...vietpanelSenci, items: vietpanelSenci.items.filter((i) => i !== dropped) };
+    const report = buildRentReport(ledger, [asReport(partial)]);
+    expect(report.projects[0].error).toBeNull();
+    expect(report.projects[0].warnings[0]).toMatch(/chưa có đơn giá, đang tính 0đ: .*VT0008/);
+    const before = full.codes.find((c) => c.maVt === "VT0008")!;
+    const after = report.codes.find((c) => c.maVt === "VT0008")!;
+    expect(before.amount).toBeGreaterThan(0);
+    expect(after).toMatchObject({ amount: 0, opening: before.opening, closing: before.closing });
+  });
+
   it("each code's quantities balance: opening + delivered − returned = closing", () => {
     const report = buildRentReport(ledger, demo.map((c) => asReport(c)));
     for (const r of report.codes) expect(r.opening + r.delivered - r.returned, r.maVt).toBeCloseTo(r.closing, 6);

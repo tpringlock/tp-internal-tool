@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Info, Loader2, Plus } from "lucide-react";
 import { computeRent, precheckRent, type ComputeState, type PrecheckState } from "@/app/actions/billing";
 import { CalcChecksPanel } from "./calc-checks-panel";
+import { UnpricedNotice } from "./unpriced-notice";
 import { formatVnDate } from "@/lib/billing/dates";
 import { formatBillingMonth, overlapsPeriod, suggestUploads } from "@/lib/billing/periods";
 import { MAX_DATE_LAG_DAYS, pickMonthFilesWithLag } from "@/lib/billing/month-files";
@@ -450,28 +451,6 @@ export function CalculateForm({
       {state.error && (
         <Alert tone="error">
           <p className="whitespace-pre-line">{state.error}</p>
-          {state.unknownCodes && state.unknownCodes.length > 0 && (
-            <div className="mt-2 space-y-2">
-              <ul className="list-disc space-y-0.5 pl-5">
-                {state.unknownCodes.map((u) => (
-                  <li key={u.maHang}>
-                    <span className="font-mono">{u.maHang}</span> – {u.tenHang}
-                  </li>
-                ))}
-              </ul>
-              {state.contractId && (
-                <Link
-                  href={`/billing/contracts/${state.contractId}?add=${encodeURIComponent(
-                    state.unknownCodes.map((u) => u.maHang).join(","),
-                  )}`}
-                  className="inline-flex items-center gap-1.5 font-medium text-red-900 underline"
-                >
-                  <Plus className="h-4 w-4" aria-hidden />
-                  {t("addCodesToContract")}
-                </Link>
-              )}
-            </div>
-          )}
         </Alert>
       )}
 
@@ -493,24 +472,12 @@ export function CalculateForm({
             )
           ) : (
             <>
-              {missingCodes.length > 0 && !state.unknownCodes?.length && (
-                <Alert tone="error">
-                  <p className="font-semibold">{t("precheckMissingPrice", { count: missingCodes.length })}</p>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                    {missingCodes.map((u) => (
-                      <li key={u.maHang}>
-                        <span className="font-mono">{u.maHang}</span> – {u.tenHang}
-                      </li>
-                    ))}
-                  </ul>
-                  <Link
-                    href={`/billing/contracts/${contractId}?add=${encodeURIComponent(missingCodes.map((u) => u.maHang).join(","))}`}
-                    className="mt-2 inline-flex items-center gap-1.5 font-medium text-red-900 underline"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden />
-                    {t("addCodesToContract")}
-                  </Link>
-                </Alert>
+              {missingCodes.length > 0 && (
+                <UnpricedNotice
+                  codes={missingCodes}
+                  message={t("precheckMissingPrice", { count: missingCodes.length })}
+                  contractId={contractId}
+                />
               )}
               <CalcChecksPanel checks={checked.checks} warnings={[]} />
             </>

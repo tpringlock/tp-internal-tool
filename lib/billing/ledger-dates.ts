@@ -1,6 +1,7 @@
 import { addDays, daysInclusive, formatVnDate } from "./dates";
 import { normalizeCode } from "./misa-parser";
 import { computeRentFromLedger } from "./engine";
+import { unpricedWarning, withUnpricedCodes } from "./ledger-checks";
 import { MAX_DATE_LAG_DAYS } from "./month-files";
 import { DEFAULT_DAY_RULES, dayRuleShift, type DayRules, type DayRuleShift } from "./day-rules";
 import type { ContractConfig, IsoDate, Ledger, LedgerMovement, Period, RentInput, RentResult } from "./types";
@@ -207,8 +208,9 @@ function edgeWarnings(adjustments: readonly VoucherAdjustment[], period: Period)
 
 /**
  * computeRentFromLedger with A7/A2 applied: re-date the contract's vouchers,
- * run the engine, mark the lines. Warnings: the date warnings first, then
- * the engine's. With basis "posting", no override and the default day rule
+ * run the engine, mark the lines. Codes without a price row are billed at
+ * 0đ and listed (withUnpricedCodes). Warnings: unpriced codes, the date
+ * warnings, then the engine's. With basis "posting", no override and the default day rule
  * this is exactly computeRentFromLedger (calculations made before 0048).
  */
 export function computeRentWithDates(
@@ -223,8 +225,13 @@ export function computeRentWithDates(
     kho: contract.misaKho,
     dayRules: opts.dayRules,
   });
-  const result = computeRentFromLedger(dated.ledger, contract, period, opts.excludedRanges);
+  const { config, unpriced } = withUnpricedCodes(dated.ledger, contract, period);
+  const result = computeRentFromLedger(dated.ledger, config, period, opts.excludedRanges);
   annotateVoucherDates(result, dated.adjustments);
   result.warnings.unshift(...dated.warnings, ...edgeWarnings(dated.adjustments, period));
+  if (unpriced.length > 0) {
+    result.unpricedCodes = unpriced;
+    result.warnings.unshift(unpricedWarning(unpriced));
+  }
   return result;
 }

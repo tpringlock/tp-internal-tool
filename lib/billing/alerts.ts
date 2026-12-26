@@ -37,7 +37,7 @@ export {
 //                 flagged `company` so the page groups them separately.
 // missing_price   A contract's warehouse has a code with stock or movements
 //                 (up to the period end) that has no price row at all, not
-//                 even a 0đ one: the engine would refuse to calculate.
+//                 even a 0đ one: it is billed at 0đ until it gets one.
 //                 Same check as the engine (findUnknownCodes).
 // no_contract     A warehouse with stock or movements but no contract.
 //                 Company warehouses are skipped. Demo contracts count only
@@ -176,7 +176,7 @@ export function buildAlerts(input: AlertsInput): BillingAlert[] {
         kind: "missing_price",
         maVt: u.maHang,
         tenVt: u.tenHang,
-        message: "Có tồn hoặc phát sinh nhưng chưa có dòng đơn giá (kể cả 0đ): tính tiền sẽ dừng.",
+        message: "Có tồn hoặc phát sinh nhưng chưa có dòng đơn giá: đang tính 0đ.",
       });
     }
   }
