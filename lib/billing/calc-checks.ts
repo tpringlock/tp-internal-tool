@@ -8,8 +8,8 @@ import type { Ledger, Period } from "./types";
 // screen ("Cần kiểm tra") and before calculating. Same rules as
 // /billing/alerts (alerts.ts), limited to the contract's own warehouse:
 //   negative_stock  its codes below 0 on some day of the period;
-//   missing_price   codes with stock or movements and no price row (the
-//                   calculation stops on these: checked before calculating);
+//   missing_price   codes with stock or movements and no price row (billed
+//                   at 0đ; shown by their own notice, not in this list);
 //   not_in_misa /   its warehouse or priced codes missing from MISA, names
 //   name_mismatch   or units different from MISA.
 // "no_contract" never applies (the warehouse has this contract). Server-side

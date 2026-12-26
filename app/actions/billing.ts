@@ -18,7 +18,7 @@ import {
   voucherDateSchema,
 } from "@/lib/validation";
 import { checkVoucherDate, lockedByConfirmed, newDateFor } from "@/lib/billing/voucher-overrides";
-import { computeRentWithDates, MAX_DATE_LAG_DAYS, type VoucherOverride } from "@/lib/billing/ledger-dates";
+import { applyVoucherDates, computeRentWithDates, MAX_DATE_LAG_DAYS, type VoucherOverride } from "@/lib/billing/ledger-dates";
 import { dayRuleDate, dayRulesOf } from "@/lib/billing/day-rules";
 import { loadVoucherOverrides } from "@/lib/billing/voucher-overrides-server";
 import {
@@ -110,8 +110,6 @@ export async function deleteMisaUpload(
 // ---------------------------------------------------------------------------
 
 export interface ComputeState extends FormState {
-  /** Codes the contract doesn't price or exclude; offered as "add to contract". */
-  unknownCodes?: UnknownCode[];
   contractId?: string;
 }
 
@@ -218,7 +216,7 @@ async function resolveComputeInput(
  * A5: the contract's alert-center checks for the calculation (calc-checks.ts),
  * against the MISA catalog of the active month files completed with the
  * calculation's own files (as /billing/alerts). Missing prices are left out:
- * they stop the calculation and are reported by findUnknownCodes. Reminders
+ * they have their own notice (precheck, result.unpricedCodes). Reminders
  * only, so a failure here never stops the calculation: no checks then.
  */
 async function checksFor(
@@ -282,7 +280,7 @@ export interface PrecheckState {
   /** Same key the form sent, so a late answer for an older choice is ignored. */
   key: string;
   error?: string;
-  /** Codes with stock or movements and no price: the calculation will stop. */
+  /** Codes with stock or movements and no price: billed at 0đ. */
   unknownCodes?: UnknownCode[];
   contractId?: string;
   /** The contract's alert-center checks over the period. */
@@ -291,7 +289,7 @@ export interface PrecheckState {
 
 /**
  * A5: check a calculation before the accountant presses "Tính": read the same
- * MISA files, list the codes without a price (the calculation would stop) and
+ * MISA files, list the codes without a price (billed at 0đ) and
  * the contract's other alerts (negative stock in the period, codes / names
  * not matching MISA). Reads only, saves nothing.
  */
@@ -306,7 +304,9 @@ export async function precheckRent(key: string, formData: FormData): Promise<Pre
   const { input } = resolved;
   try {
     const ledger = await loadMergedLedger(input.uploads);
-    const unknownCodes = findUnknownCodes(ledger, input.config, input.period);
+    // By Ngày chứng từ, as the calculation counts them.
+    const dated = applyVoucherDates(ledger, { basis: "document" }).ledger;
+    const unknownCodes = findUnknownCodes(dated, input.config, input.period);
     const checks = await checksFor(supabase, ledger, input);
     return { key, unknownCodes, checks: checks ?? [], contractId: input.contract.id };
   } catch (e) {
@@ -362,14 +362,6 @@ async function computeAndSave(
   let result;
   try {
     const ledger = await loadMergedLedger(uploads);
-    const unknownCodes = findUnknownCodes(ledger, config, period);
-    if (unknownCodes.length > 0) {
-      return {
-        error: t("errUnknownCodes", { kho: contract.misa_kho }),
-        unknownCodes,
-        contractId,
-      };
-    }
     result = computeRentWithDates(ledger, config, period, { excludedRanges, basis: "document", overrides, dayRules });
     // Stored at 4 decimals (numeric(20,4)); keep the saved result consistent.
     result.totalAmount = Number(amountForDb(result.totalAmount));

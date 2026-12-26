@@ -13,8 +13,8 @@ export interface UnknownCode {
 /**
  * Codes in the contract's warehouse that the engine would reject (activity up
  * to the end of the period, but neither priced nor excluded). Mirrors the
- * check in buildRentInput (codes compared after normalizeCode) so the UI can
- * offer "add to contract" instead of only showing the engine's error text.
+ * check in buildRentInput (codes compared after normalizeCode); they are
+ * billed at 0đ and listed to the user (withUnpricedCodes).
  * A warehouse missing from the file yields [] and is left to the engine,
  * which stops with "Không tìm thấy kho …".
  */
@@ -36,6 +36,34 @@ export function findUnknownCodes(ledger: Ledger, contract: ContractConfig, perio
   return [...found]
     .map(([maHang, tenHang]) => ({ maHang, tenHang }))
     .sort((a, b) => a.maHang.localeCompare(b.maHang));
+}
+
+/**
+ * A code without a price row is billed at 0đ instead of stopping the
+ * calculation (owner's decision, 26/12/2026: the accountant prices it later).
+ * The engine still refuses unknown codes, so they are handed to it as
+ * price-0 codes; callers must show `unpriced`, never drop it silently.
+ * Returns the same config object when every code has a price.
+ */
+export function withUnpricedCodes(
+  ledger: Ledger,
+  contract: ContractConfig,
+  period: Period,
+): { config: ContractConfig; unpriced: UnknownCode[] } {
+  const unpriced = findUnknownCodes(ledger, contract, period);
+  if (unpriced.length === 0) return { config: contract, unpriced };
+  return {
+    config: { ...contract, excludedMaHang: [...contract.excludedMaHang, ...unpriced.map((u) => u.maHang)] },
+    unpriced,
+  };
+}
+
+/** The warning saved with a calculation (and printed in its Excel) for unpriced codes. */
+export function unpricedWarning(unpriced: readonly UnknownCode[]): string {
+  return (
+    `${unpriced.length} mã chưa có đơn giá, đang tính 0đ: ` +
+    `${unpriced.map((u) => `${u.maHang} (${u.tenHang})`).join(", ")}. Thêm đơn giá rồi tính lại.`
+  );
 }
 
 /**
